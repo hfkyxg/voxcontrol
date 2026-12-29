@@ -27,6 +27,8 @@
     const input = audioCtx.createGain();
     const dryGain = audioCtx.createGain();
     const wetGain = audioCtx.createGain();
+    dryGain.gain.value = params.bypass ? 1 : 0;
+    wetGain.gain.value = params.bypass ? 0 : 1;
 
     const splitter = audioCtx.createChannelSplitter(2);
     const merger = audioCtx.createChannelMerger(2);

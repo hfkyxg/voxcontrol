@@ -6,12 +6,12 @@
   const CUSTOM_PRESETS_KEY = "voxcontrol_custom_presets_v1";
 
   const PRESETS = {
-    default: { voiceGain: 1.0, musicGain: 1.0, bassDb: 0, clarityDb: 0, trebleDb: 0, compressorRatio: 1, highpassHz: 20, stereoWidth: 1.0, syncDelayMs: 0, pan: 0, masterGain: 1.0, bypass: false },
-    voice: { voiceGain: 1.5, musicGain: 0.4, bassDb: -2, clarityDb: 6, trebleDb: 2, compressorRatio: 4, highpassHz: 80, stereoWidth: 0.85, syncDelayMs: 0, pan: 0, masterGain: 1.0, bypass: false },
-    night: { voiceGain: 1.3, musicGain: 0.5, bassDb: -4, clarityDb: 4, trebleDb: 1, compressorRatio: 8, highpassHz: 90, stereoWidth: 0.8, syncDelayMs: 0, pan: 0, masterGain: 0.95, bypass: false },
-    cinema: { voiceGain: 1.15, musicGain: 1.25, bassDb: 4, clarityDb: 3, trebleDb: 2, compressorRatio: 2.5, highpassHz: 20, stereoWidth: 1.25, syncDelayMs: 0, pan: 0, masterGain: 1.0, bypass: false },
-    sports: { voiceGain: 1.4, musicGain: 0.7, bassDb: 1, clarityDb: 5, trebleDb: 3, compressorRatio: 3, highpassHz: 60, stereoWidth: 1.0, syncDelayMs: 0, pan: 0, masterGain: 1.0, bypass: false },
-    podcast: { voiceGain: 1.55, musicGain: 0.15, bassDb: -3, clarityDb: 7.5, trebleDb: 2, compressorRatio: 6, highpassHz: 100, stereoWidth: 0.3, syncDelayMs: 0, pan: 0, masterGain: 1.0, bypass: false }
+    default: { voiceGain: 1.0, musicGain: 1.0, bassDb: 0, clarityDb: 0, trebleDb: 0, compressorRatio: 1, highpassHz: 20, stereoWidth: 1.0, syncDelayMs: 0, pan: 0, masterGain: 1.0, ultraLowLatency: true, bypass: false },
+    voice: { voiceGain: 1.5, musicGain: 0.4, bassDb: -2, clarityDb: 6, trebleDb: 2, compressorRatio: 4, highpassHz: 80, stereoWidth: 0.85, syncDelayMs: 0, pan: 0, masterGain: 1.0, ultraLowLatency: true, bypass: false },
+    night: { voiceGain: 1.3, musicGain: 0.5, bassDb: -4, clarityDb: 4, trebleDb: 1, compressorRatio: 8, highpassHz: 90, stereoWidth: 0.8, syncDelayMs: 0, pan: 0, masterGain: 0.95, ultraLowLatency: true, bypass: false },
+    cinema: { voiceGain: 1.15, musicGain: 1.25, bassDb: 4, clarityDb: 3, trebleDb: 2, compressorRatio: 2.5, highpassHz: 20, stereoWidth: 1.25, syncDelayMs: 0, pan: 0, masterGain: 1.0, ultraLowLatency: true, bypass: false },
+    sports: { voiceGain: 1.4, musicGain: 0.7, bassDb: 1, clarityDb: 5, trebleDb: 3, compressorRatio: 3, highpassHz: 60, stereoWidth: 1.0, syncDelayMs: 0, pan: 0, masterGain: 1.0, ultraLowLatency: true, bypass: false },
+    podcast: { voiceGain: 1.55, musicGain: 0.15, bassDb: -3, clarityDb: 7.5, trebleDb: 2, compressorRatio: 6, highpassHz: 100, stereoWidth: 0.3, syncDelayMs: 0, pan: 0, masterGain: 1.0, ultraLowLatency: true, bypass: false }
   };
 
   let state = loadState();
@@ -42,6 +42,7 @@
     panOut: document.getElementById("panOut"),
     masterGainOut: document.getElementById("masterGainOut"),
     outputDeviceSelect: document.getElementById("outputDeviceSelect"),
+    ultraLowLatencyCheck: document.getElementById("ultraLowLatencyCheck"),
     deviceNameInput: document.getElementById("deviceNameInput"),
     deviceKindSelect: document.getElementById("deviceKindSelect"),
     saveDeviceBtn: document.getElementById("saveDeviceBtn"),
@@ -75,12 +76,14 @@
   let audioCtx = null;
   let dsp = null;
   let currentSourceNode = null;
+  let activeStream = null;
   let mediaElementSource = null;
   let demoInterval = null;
   let demoRunning = false;
   let ws = null;
   let wsReconnectDelay = 2000;
   let wsReconnectTimer = null;
+  let wsThrottleTimer = null;
 
   function loadState() {
     try {
@@ -130,6 +133,7 @@
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AudioCtx({ latencyHint: "interactive" });
       dsp = buildDspGraph(audioCtx);
+      applyDspParams();
       startVisualizer();
       populateOutputDevices();
     }
@@ -154,6 +158,9 @@
     const input = ctx.createGain();
     const dryGain = ctx.createGain();
     const wetGain = ctx.createGain();
+    // Initialize immediately so dry & wet are never both 1.0 (prevents 6ms doubling)
+    dryGain.gain.value = state.bypass ? 1 : 0;
+    wetGain.gain.value = state.bypass ? 0 : 1;
 
     const splitter = ctx.createChannelSplitter(2);
     const merger = ctx.createChannelMerger(2);
@@ -210,6 +217,11 @@
     limiter.release.value = 0.05;
 
     const delayNode = ctx.createDelay(0.5);
+    const directBypassCompGain = ctx.createGain();
+    const compWetGain = ctx.createGain();
+    directBypassCompGain.gain.value = 1;
+    compWetGain.gain.value = 0;
+
     const masterGainNode = ctx.createGain();
 
     const analyserMid = ctx.createAnalyser();
@@ -254,7 +266,13 @@
     trebleFilter.connect(panner);
     panner.connect(compressor);
     compressor.connect(limiter);
-    limiter.connect(delayNode);
+    limiter.connect(compWetGain);
+    compWetGain.connect(delayNode);
+
+    // Ultra-low latency path bypassing 6ms lookahead compressor when ratio <= 1.05
+    panner.connect(directBypassCompGain);
+    directBypassCompGain.connect(delayNode);
+
     delayNode.connect(masterGainNode);
     masterGainNode.connect(wetGain);
     wetGain.connect(ctx.destination);
@@ -271,6 +289,8 @@
       trebleFilter,
       panner,
       compressor,
+      directBypassCompGain,
+      compWetGain,
       delayNode,
       masterGainNode,
       analyserMid,
@@ -296,9 +316,16 @@
     dsp.compressor.ratio.setTargetAtTime(ratio, now, tc);
     dsp.compressor.threshold.setTargetAtTime(ratio > 1.2 ? -24 : 0, now, tc);
 
+    const bypassComp = Boolean(state.ultraLowLatency ?? true) && ratio <= 1.05;
+    dsp.directBypassCompGain.gain.setTargetAtTime(bypassComp ? 1 : 0, now, 0.01);
+    dsp.compWetGain.gain.setTargetAtTime(bypassComp ? 0 : 1, now, 0.01);
+
     dsp.masterGainNode.gain.setTargetAtTime(state.masterGain ?? 1.0, now, tc);
-    dsp.dryGain.gain.setTargetAtTime(state.bypass ? 1 : 0, now, 0.01);
-    dsp.wetGain.gain.setTargetAtTime(state.bypass ? 0 : 1, now, 0.01);
+
+    dsp.dryGain.gain.cancelScheduledValues(now);
+    dsp.wetGain.gain.cancelScheduledValues(now);
+    dsp.dryGain.gain.setTargetAtTime(state.bypass ? 1 : 0, now, 0.008);
+    dsp.wetGain.gain.setTargetAtTime(state.bypass ? 0 : 1, now, 0.008);
   }
 
   function formatDb(val) {
@@ -322,6 +349,7 @@
     els.syncDelayMs.value = state.syncDelayMs ?? 0;
     els.pan.value = state.pan ?? 0;
     els.masterGain.value = state.masterGain ?? 1.0;
+    if (els.ultraLowLatencyCheck) els.ultraLowLatencyCheck.checked = state.ultraLowLatency ?? true;
 
     els.voiceGainOut.textContent = `${Math.round(state.voiceGain * 100)}%`;
     els.musicGainOut.textContent = `${Math.round(state.musicGain * 100)}%`;
@@ -341,9 +369,14 @@
   }
 
   function sendWsParams() {
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: "SET_PARAMS", targetDeviceId, payload: state }));
-    }
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (wsThrottleTimer) return;
+    wsThrottleTimer = setTimeout(() => {
+      wsThrottleTimer = null;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "SET_PARAMS", targetDeviceId, payload: state }));
+      }
+    }, 25);
   }
 
   function setState(patch, broadcast = true) {
@@ -525,6 +558,26 @@
     });
   }
 
+  if (els.ultraLowLatencyCheck) {
+    els.ultraLowLatencyCheck.addEventListener("change", (e) => {
+      setState({ ultraLowLatency: e.target.checked });
+    });
+  }
+
+  function stopActiveMediaSources() {
+    stopDemo();
+    if (els.localVideo && !els.localVideo.paused) {
+      els.localVideo.pause();
+    }
+    if (activeStream) {
+      activeStream.getTracks().forEach((t) => t.stop());
+      activeStream = null;
+    }
+    if (currentSourceNode) {
+      try { currentSourceNode.disconnect(); } catch (_) {}
+      currentSourceNode = null;
+    }
+  }
   function stopDemo() {
     if (demoInterval) {
       clearInterval(demoInterval);
@@ -541,6 +594,7 @@
       setSourceStatus("Aguardando mídia");
       return;
     }
+    stopActiveMediaSources();
 
     demoRunning = true;
     els.demoBtn.textContent = "Parar Cena Demo";
@@ -603,20 +657,23 @@
 
   els.captureTabBtn.addEventListener("click", async () => {
     const ctx = ensureAudioContext();
-    stopDemo();
+    stopActiveMediaSources();
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: true,
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        audio: {
+          suppressLocalAudioPlayback: true,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false
+        }
       });
       if (stream.getAudioTracks().length === 0) {
         stream.getTracks().forEach((t) => t.stop());
         els.sourceHint.textContent = "Nenhum áudio detectado. Marque 'Compartilhar áudio da guia'.";
         return;
       }
-      if (currentSourceNode) {
-        try { currentSourceNode.disconnect(); } catch (_) {}
-      }
+      activeStream = stream;
       currentSourceNode = ctx.createMediaStreamSource(stream);
       currentSourceNode.connect(dsp.input);
       setSourceStatus("Streaming / Aba Conectada");
@@ -630,7 +687,7 @@
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const ctx = ensureAudioContext();
-    stopDemo();
+    stopActiveMediaSources();
 
     const url = URL.createObjectURL(file);
     els.localVideo.src = url;
@@ -723,6 +780,7 @@
 
     function draw() {
       requestAnimationFrame(draw);
+      if (document.hidden) return;
       dsp.analyserMid.getByteFrequencyData(midData);
       dsp.analyserSide.getByteFrequencyData(sideData);
 

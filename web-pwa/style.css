@@ -263,7 +263,8 @@ input[type="range"] {
   transform: translateX(-50%);
   width: min(92vw, 480px);
   background: #141416;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
   border-radius: 14px;
   padding: 12px 14px;
   display: flex;
@@ -272,6 +273,63 @@ input[type="range"] {
   gap: 10px;
   z-index: 100002;
   font-size: 0.82rem;
+}
+
+.connected-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  font-size: 0.78rem;
+}
+
+.connected-bar.hidden {
+  display: none;
+}
+
+.connected-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+  animation: livePulse 2s infinite;
+}
+
+.output-switch {
+  display: flex;
+  gap: 4px;
+  background: #000;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.out-btn {
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.out-btn.active {
+  background: #ffffff;
+  color: #000000;
 }
 
 .modal-backdrop {

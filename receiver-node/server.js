@@ -28,6 +28,7 @@ let currentState = {
   masterGain: 1.0,
   brightness: 1.0,
   playbackRate: 1.0,
+  audioOutputMode: "both",
   nightMode: false,
   activePreset: "default",
   bypass: false
@@ -328,7 +329,9 @@ function handleWsUpgrade(req, socket) {
       }
       try {
         const msg = JSON.parse(text);
-        if (msg.type === "REGISTER_DEVICE" && msg.payload) {
+        if (msg.type === "PING") {
+          socket.write(encodeWsText(JSON.stringify({ type: "PONG" })));
+        } else if (msg.type === "REGISTER_DEVICE" && msg.payload) {
           const devId = String(msg.payload.id || `dev-${wsClients.size}`);
           for (const [oldSock, info] of deviceRegistry.entries()) {
             if (oldSock !== socket && info.id === devId) {

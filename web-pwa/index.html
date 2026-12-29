@@ -25,6 +25,20 @@
       </div>
     </header>
 
+    <!-- Barra Visual de Conexão Ativa & Saída de Áudio -->
+    <div id="connectedBar" class="connected-bar hidden">
+      <div class="connected-info">
+        <span class="pulse-dot"></span>
+        <span id="connectedPeerText">Conectado</span>
+      </div>
+      <div class="output-switch" role="group" aria-label="Onde o áudio toca">
+        <button class="out-btn" data-out="phone" type="button">Celular</button>
+        <button class="out-btn" data-out="pc" type="button">PC</button>
+        <button class="out-btn active" data-out="both" type="button">Ambos</button>
+      </div>
+      <button id="disconnectPeerBtn" class="btn-link" type="button">Sair</button>
+    </div>
+
     <!-- Navegação Fluida -->
     <nav class="nav-tabs" role="tablist" aria-label="Seções">
       <button class="nav-tab active" data-tab="mixer" type="button">Mixer</button>

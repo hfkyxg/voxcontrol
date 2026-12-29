@@ -71,7 +71,10 @@
     connectBanner: document.getElementById("connectBanner"),
     connectBannerText: document.getElementById("connectBannerText"),
     acceptConnectBtn: document.getElementById("acceptConnectBtn"),
-    declineConnectBtn: document.getElementById("declineConnectBtn")
+    declineConnectBtn: document.getElementById("declineConnectBtn"),
+    connectedBar: document.getElementById("connectedBar"),
+    connectedPeerText: document.getElementById("connectedPeerText"),
+    disconnectPeerBtn: document.getElementById("disconnectPeerBtn")
   };
 
   let audioCtx = null;
@@ -221,11 +224,12 @@
     limiter.release.value = 0.05;
 
     const masterGainNode = ctx.createGain();
+    const localSpeakerGain = ctx.createGain();
     const streamDest = ctx.createMediaStreamDestination();
 
     // Dry
     input.connect(dryGain);
-    dryGain.connect(ctx.destination);
+    dryGain.connect(localSpeakerGain);
     dryGain.connect(streamDest);
 
     // Split
@@ -274,7 +278,8 @@
     compressor.connect(limiter);
     limiter.connect(masterGainNode);
     masterGainNode.connect(wetGain);
-    wetGain.connect(ctx.destination);
+    wetGain.connect(localSpeakerGain);
+    localSpeakerGain.connect(ctx.destination);
     wetGain.connect(streamDest);
 
     return {
@@ -288,6 +293,7 @@
       musicGainNode,
       compressor,
       masterGainNode,
+      localSpeakerGain,
       streamDest
     };
   }
@@ -311,6 +317,15 @@
     dsp.wetGain.gain.cancelScheduledValues(now);
     dsp.dryGain.gain.setTargetAtTime(state.bypass ? 1 : 0, now, 0.008);
     dsp.wetGain.gain.setTargetAtTime(state.bypass ? 0 : 1, now, 0.008);
+
+    // 3-way Audio Output Routing (phone / pc / both)
+    const mode = state.audioOutputMode || "both";
+    if (dsp.localSpeakerGain) {
+      dsp.localSpeakerGain.gain.setTargetAtTime(mode === "phone" ? 0 : 1, now, 0.02);
+    }
+    if (els.localVideo && isViewerMode) {
+      els.localVideo.muted = mode === "pc";
+    }
   }
 
   function updateUI() {
@@ -350,6 +365,7 @@
 
     els.bypassBtn.setAttribute("aria-pressed", String(state.bypass));
     els.presetBtns.forEach((b) => b.classList.toggle("active", b.dataset.preset === state.activePreset));
+    document.querySelectorAll(".out-btn").forEach((b) => b.classList.toggle("active", b.dataset.out === (state.audioOutputMode || "both")));
     applyDspParams();
     saveState();
   }
@@ -384,6 +400,56 @@
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+
+  let isViewerMode = false;
+  let wsHeartbeat = null;
+
+  function playNotifyChime(kind = "request") {
+    try {
+      const ctx = ensureAudioContext();
+      const now = ctx.currentTime;
+      const notes = kind === "accept" ? [523.25, 659.25] : [659.25, 880];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+        env.gain.setValueAtTime(0.001, now + idx * 0.11);
+        env.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.11 + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.22);
+        osc.connect(env).connect(ctx.destination);
+        osc.start(now + idx * 0.11);
+        osc.stop(now + idx * 0.11 + 0.25);
+      });
+    } catch (_) {}
+  }
+
+  function showConnectedPeer(name) {
+    if (els.connectedBar && els.connectedPeerText) {
+      els.connectedPeerText.textContent = `Conectado a ${name}`;
+      els.connectedBar.classList.remove("hidden");
+    }
+  }
+
+  document.querySelectorAll(".out-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ensureAudioContext();
+      setState({ audioOutputMode: btn.dataset.out });
+      showToast(`Saída: ${btn.textContent}`);
+    });
+  });
+
+  if (els.disconnectPeerBtn) {
+    els.disconnectPeerBtn.addEventListener("click", () => {
+      targetDeviceId = "all";
+      isViewerMode = false;
+      connectedViewers.clear();
+      rtcPeers.forEach((pc) => { try { pc.close(); } catch (_) {} });
+      rtcPeers.clear();
+      if (els.connectedBar) els.connectedBar.classList.add("hidden");
+      showToast("Desconectado");
+    });
   }
 
   // WebRTC LAN Broadcaster & Viewer (Zero-Install Live Streaming to Phone/TV)
@@ -453,10 +519,11 @@
         if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0;
       }
       if (e.streams && e.streams[0]) {
+        isViewerMode = true;
         els.localVideo.setAttribute("playsinline", "");
         els.localVideo.autoplay = true;
         els.localVideo.srcObject = e.streams[0];
-        els.localVideo.muted = false;
+        els.localVideo.muted = (state.audioOutputMode || "both") === "pc";
         els.localVideo.controls = true;
         els.videoContainer.classList.remove("hidden");
         switchTab("media");
@@ -622,6 +689,7 @@
           fromName: deviceIdentity.name,
           targetDeviceId: pendingConnectFromId
         }));
+        showConnectedPeer(els.connectBannerText.textContent.split(" quer ")[0] || "Dispositivo");
         handleWebRtcWatch(pendingConnectFromId);
         showToast("Conexão aceita");
       }
@@ -1071,6 +1139,10 @@
       const lbl = els.wsStatus.querySelector("span");
       if (lbl) lbl.textContent = "Online";
       registerDeviceWs();
+      clearInterval(wsHeartbeat);
+      wsHeartbeat = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "PING" }));
+      }, 15000);
     });
 
     ws.addEventListener("message", (event) => {
@@ -1097,8 +1169,11 @@
           pendingConnectFromId = msg.fromId;
           els.connectBannerText.textContent = `${msg.fromName} quer controlar o áudio deste aparelho`;
           els.connectBanner.classList.remove("hidden");
+          playNotifyChime("request");
         } else if (msg.type === "CONNECT_ACCEPT") {
           targetDeviceId = msg.fromId;
+          showConnectedPeer(msg.fromName);
+          playNotifyChime("accept");
           showToast(`Conectado a ${msg.fromName}`);
           if (els.castModal) els.castModal.classList.add("hidden");
           if (ws && ws.readyState === WebSocket.OPEN) {
@@ -1129,6 +1204,56 @@
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+
+  let isViewerMode = false;
+  let wsHeartbeat = null;
+
+  function playNotifyChime(kind = "request") {
+    try {
+      const ctx = ensureAudioContext();
+      const now = ctx.currentTime;
+      const notes = kind === "accept" ? [523.25, 659.25] : [659.25, 880];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+        env.gain.setValueAtTime(0.001, now + idx * 0.11);
+        env.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.11 + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.22);
+        osc.connect(env).connect(ctx.destination);
+        osc.start(now + idx * 0.11);
+        osc.stop(now + idx * 0.11 + 0.25);
+      });
+    } catch (_) {}
+  }
+
+  function showConnectedPeer(name) {
+    if (els.connectedBar && els.connectedPeerText) {
+      els.connectedPeerText.textContent = `Conectado a ${name}`;
+      els.connectedBar.classList.remove("hidden");
+    }
+  }
+
+  document.querySelectorAll(".out-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ensureAudioContext();
+      setState({ audioOutputMode: btn.dataset.out });
+      showToast(`Saída: ${btn.textContent}`);
+    });
+  });
+
+  if (els.disconnectPeerBtn) {
+    els.disconnectPeerBtn.addEventListener("click", () => {
+      targetDeviceId = "all";
+      isViewerMode = false;
+      connectedViewers.clear();
+      rtcPeers.forEach((pc) => { try { pc.close(); } catch (_) {} });
+      rtcPeers.clear();
+      if (els.connectedBar) els.connectedBar.classList.add("hidden");
+      showToast("Desconectado");
+    });
   }
 
   // WebRTC LAN Broadcaster & Viewer (Zero-Install Live Streaming to Phone/TV)
@@ -1198,10 +1323,11 @@
         if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0;
       }
       if (e.streams && e.streams[0]) {
+        isViewerMode = true;
         els.localVideo.setAttribute("playsinline", "");
         els.localVideo.autoplay = true;
         els.localVideo.srcObject = e.streams[0];
-        els.localVideo.muted = false;
+        els.localVideo.muted = (state.audioOutputMode || "both") === "pc";
         els.localVideo.controls = true;
         els.videoContainer.classList.remove("hidden");
         switchTab("media");
@@ -1367,6 +1493,7 @@
           fromName: deviceIdentity.name,
           targetDeviceId: pendingConnectFromId
         }));
+        showConnectedPeer(els.connectBannerText.textContent.split(" quer ")[0] || "Dispositivo");
         handleWebRtcWatch(pendingConnectFromId);
         showToast("Conexão aceita");
       }

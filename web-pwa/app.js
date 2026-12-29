@@ -29,6 +29,11 @@
     localFileInput: document.getElementById("localFileInput"),
     videoContainer: document.getElementById("videoContainer"),
     localVideo: document.getElementById("localVideo"),
+    fullscreenBtn: document.getElementById("fullscreenBtn"),
+    fsExitBtn: document.getElementById("fsExitBtn"),
+    fsVoice: document.getElementById("fsVoice"),
+    fsSfx: document.getElementById("fsSfx"),
+    fsMusic: document.getElementById("fsMusic"),
     activeSourceBadge: document.getElementById("activeSourceBadge"),
     latencyBadge: document.getElementById("latencyBadge"),
     wsStatus: document.getElementById("wsStatus"),
@@ -302,6 +307,9 @@
     els.voiceGain.value = state.voiceGain;
     els.sfxGain.value = state.sfxGain;
     els.musicGain.value = state.musicGain;
+    if (els.fsVoice) els.fsVoice.value = state.voiceGain;
+    if (els.fsSfx) els.fsSfx.value = state.sfxGain;
+    if (els.fsMusic) els.fsMusic.value = state.musicGain;
 
     els.voiceGainOut.textContent = `${Math.round(state.voiceGain * 100)}%`;
     els.sfxGainOut.textContent = `${Math.round(state.sfxGain * 100)}%`;
@@ -354,6 +362,45 @@
       setState({ [stateKey]: 1.0 });
     });
   });
+
+  [
+    ["fsVoice", "voiceGain"],
+    ["fsSfx", "sfxGain"],
+    ["fsMusic", "musicGain"]
+  ].forEach(([elKey, stateKey]) => {
+    if (!els[elKey]) return;
+    els[elKey].addEventListener("input", (e) => {
+      clearActivePreset();
+      setState({ [stateKey]: parseFloat(e.target.value) });
+    });
+  });
+
+  // Fullscreen & Auto-hiding HUD
+  let hudTimer = null;
+  function showFsHud() {
+    els.videoContainer.classList.remove("hud-hidden");
+    clearTimeout(hudTimer);
+    if (document.fullscreenElement === els.videoContainer) {
+      hudTimer = setTimeout(() => els.videoContainer.classList.add("hud-hidden"), 2500);
+    }
+  }
+  ["mousemove", "touchstart"].forEach((evt) => {
+    els.videoContainer.addEventListener(evt, showFsHud, { passive: true });
+  });
+  document.addEventListener("fullscreenchange", showFsHud);
+
+  if (els.fullscreenBtn) {
+    els.fullscreenBtn.addEventListener("click", () => {
+      if (els.videoContainer.requestFullscreen) {
+        els.videoContainer.requestFullscreen().catch(() => {});
+      }
+    });
+  }
+  if (els.fsExitBtn) {
+    els.fsExitBtn.addEventListener("click", () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    });
+  }
 
   els.bypassBtn.addEventListener("click", () => {
     ensureAudioContext();
@@ -478,9 +525,19 @@
       activeStream = stream;
       currentSourceNode = ctx.createMediaStreamSource(stream);
       currentSourceNode.connect(dsp.input);
+
+      // Display captured tab video in player (muted so only AudioWorklet outputs sound)
+      els.localVideo.srcObject = stream;
+      els.localVideo.muted = true;
+      els.localVideo.controls = false;
+      els.videoContainer.classList.remove("hidden");
+      els.localVideo.play().catch(() => {});
+
       els.activeSourceBadge.textContent = "Streaming Conectado";
       stream.getAudioTracks()[0].addEventListener("ended", () => {
         els.activeSourceBadge.textContent = "Aguardando mídia";
+        els.localVideo.srcObject = null;
+        els.videoContainer.classList.add("hidden");
       });
     } catch (_) {
       els.activeSourceBadge.textContent = "Captura cancelada";
@@ -493,6 +550,9 @@
     const ctx = await ensureAudioContext();
     stopActiveMediaSources();
 
+    els.localVideo.srcObject = null;
+    els.localVideo.muted = false;
+    els.localVideo.controls = true;
     els.localVideo.src = URL.createObjectURL(file);
     els.videoContainer.classList.remove("hidden");
     if (!mediaElementSource) {

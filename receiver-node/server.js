@@ -26,6 +26,8 @@ let currentState = {
   sfxGain: 1.0,
   musicGain: 1.0,
   masterGain: 1.0,
+  brightness: 1.0,
+  playbackRate: 1.0,
   nightMode: false,
   activePreset: "default",
   bypass: false
@@ -333,6 +335,20 @@ function handleWsUpgrade(req, socket) {
           currentState = { ...currentState, ...msg.payload };
           saveStateToDisk();
           broadcastState(socket, msg.targetDeviceId || "all");
+        } else if (msg.type === "MEDIA_CONTROL" && msg.action) {
+          const frame = encodeWsText(JSON.stringify({
+            type: "MEDIA_CONTROL",
+            action: msg.action,
+            value: msg.value
+          }));
+          for (const sock of wsClients) {
+            if (sock === socket || sock.destroyed) continue;
+            if (msg.targetDeviceId && msg.targetDeviceId !== "all") {
+              const info = deviceRegistry.get(sock);
+              if (!info || info.id !== msg.targetDeviceId) continue;
+            }
+            sock.write(frame);
+          }
         } else if (msg.type === "CONNECT_REQUEST" && msg.targetDeviceId) {
           const frame = encodeWsText(JSON.stringify({
             type: "CONNECT_REQUEST",

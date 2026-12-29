@@ -278,6 +278,13 @@ input[type="range"]::-moz-range-thumb {
   gap: 8px;
 }
 
+.playback-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+
 .btn-primary,
 .btn-secondary {
   padding: 10px 8px;

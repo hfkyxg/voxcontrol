@@ -36,6 +36,16 @@
     fsEnhanceBtn: document.getElementById("fsEnhanceBtn"),
     fsFitBtn: document.getElementById("fsFitBtn"),
     fsExitBtn: document.getElementById("fsExitBtn"),
+    fsSeekBackBtn: document.getElementById("fsSeekBackBtn"),
+    fsPlayPauseBtn: document.getElementById("fsPlayPauseBtn"),
+    fsSeekFwdBtn: document.getElementById("fsSeekFwdBtn"),
+    fsBrightness: document.getElementById("fsBrightness"),
+    seekBackBtn: document.getElementById("seekBackBtn"),
+    playPauseBtn: document.getElementById("playPauseBtn"),
+    seekFwdBtn: document.getElementById("seekFwdBtn"),
+    speedBtn: document.getElementById("speedBtn"),
+    brightnessRange: document.getElementById("brightnessRange"),
+    brightnessOut: document.getElementById("brightnessOut"),
     fsVoice: document.getElementById("fsVoice"),
     fsSfx: document.getElementById("fsSfx"),
     fsMusic: document.getElementById("fsMusic"),
@@ -306,8 +316,21 @@
     if (els.fsVoice) els.fsVoice.value = state.voiceGain;
     if (els.fsSfx) els.fsSfx.value = state.sfxGain;
     if (els.fsMusic) els.fsMusic.value = state.musicGain;
+    if (els.brightnessRange) els.brightnessRange.value = state.brightness ?? 1.0;
+    if (els.fsBrightness) els.fsBrightness.value = state.brightness ?? 1.0;
+    if (els.brightnessOut) els.brightnessOut.textContent = `${Math.round((state.brightness ?? 1.0) * 100)}%`;
+    if (els.speedBtn) els.speedBtn.textContent = `${(state.playbackRate ?? 1.0).toFixed(2).replace(/\.00$/, ".0")}x`;
 
-    [els.voiceGain, els.sfxGain, els.musicGain, els.masterGain, els.fsVoice, els.fsSfx, els.fsMusic].forEach((inp) => {
+    if (els.localVideo) {
+      const b = state.brightness ?? 1.0;
+      const enhanced = els.localVideo.classList.contains("video-enhanced");
+      els.localVideo.style.filter = enhanced
+        ? `brightness(${b}) contrast(1.06) saturate(1.08)`
+        : `brightness(${b})`;
+      els.localVideo.playbackRate = state.playbackRate ?? 1.0;
+    }
+
+    [els.voiceGain, els.sfxGain, els.musicGain, els.masterGain, els.brightnessRange, els.fsVoice, els.fsSfx, els.fsMusic, els.fsBrightness].forEach((inp) => {
       if (!inp) return;
       const min = parseFloat(inp.min || "0");
       const max = parseFloat(inp.max || "1");
@@ -370,6 +393,19 @@
     else if (key === "f" && !els.videoContainer.classList.contains("hidden")) {
       if (els.videoContainer.classList.contains("is-fullscreen")) exitFullscreen();
       else enterFullscreen();
+    } else if (e.code === "Space") {
+      e.preventDefault();
+      sendMediaControl("togglePlay");
+    } else if (e.key === "ArrowLeft") {
+      sendMediaControl("seek", -10);
+    } else if (e.key === "ArrowRight") {
+      sendMediaControl("seek", 10);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setState({ masterGain: Math.min(2, Math.round(((state.masterGain ?? 1) + 0.1) * 100) / 100) });
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setState({ masterGain: Math.max(0, Math.round(((state.masterGain ?? 1) - 0.1) * 100) / 100) });
     }
   });
 
@@ -509,7 +545,9 @@
   [
     ["fsVoice", "voiceGain"],
     ["fsSfx", "sfxGain"],
-    ["fsMusic", "musicGain"]
+    ["fsMusic", "musicGain"],
+    ["brightnessRange", "brightness"],
+    ["fsBrightness", "brightness"]
   ].forEach(([elKey, stateKey]) => {
     if (!els[elKey]) return;
     els[elKey].addEventListener("input", (e) => {
@@ -571,6 +609,42 @@
       else enterFullscreen();
     });
   }
+  function sendMediaControl(action, value = 0) {
+    applyLocalMediaControl(action, value);
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "MEDIA_CONTROL", action, value, targetDeviceId }));
+    }
+  }
+
+  function applyLocalMediaControl(action, value = 0) {
+    const vid = els.localVideo;
+    if (!vid) return;
+    if (action === "togglePlay") {
+      if (vid.paused) vid.play().catch(() => {});
+      else vid.pause();
+    } else if (action === "seek") {
+      if (!Number.isNaN(vid.duration) && vid.duration > 0) {
+        vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + value));
+      }
+    }
+  }
+
+  if (els.playPauseBtn) els.playPauseBtn.addEventListener("click", () => sendMediaControl("togglePlay"));
+  if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.addEventListener("click", () => sendMediaControl("togglePlay"));
+  if (els.seekBackBtn) els.seekBackBtn.addEventListener("click", () => sendMediaControl("seek", -10));
+  if (els.fsSeekBackBtn) els.fsSeekBackBtn.addEventListener("click", () => sendMediaControl("seek", -10));
+  if (els.seekFwdBtn) els.seekFwdBtn.addEventListener("click", () => sendMediaControl("seek", 10));
+  if (els.fsSeekFwdBtn) els.fsSeekFwdBtn.addEventListener("click", () => sendMediaControl("seek", 10));
+  if (els.speedBtn) {
+    const speeds = [1.0, 1.25, 1.5, 2.0, 0.75];
+    els.speedBtn.addEventListener("click", () => {
+      const cur = state.playbackRate ?? 1.0;
+      const next = speeds[(speeds.indexOf(cur) + 1) % speeds.length];
+      setState({ playbackRate: next });
+      showToast(`Velocidade: ${next}x`);
+    });
+  }
+
   if (els.fsEnhanceBtn) {
     els.fsEnhanceBtn.addEventListener("click", () => {
       const on = els.localVideo.classList.toggle("video-enhanced");
@@ -850,6 +924,8 @@
           if (msg.payload) {
             setState(msg.payload, false);
           }
+        } else if (msg.type === "MEDIA_CONTROL") {
+          applyLocalMediaControl(msg.action, msg.value);
         } else if (msg.type === "DEVICES_LIST" && Array.isArray(msg.devices)) {
           renderDevicesList(msg.devices);
         } else if (msg.type === "CONNECT_REQUEST") {
@@ -897,6 +973,19 @@
     else if (key === "f" && !els.videoContainer.classList.contains("hidden")) {
       if (els.videoContainer.classList.contains("is-fullscreen")) exitFullscreen();
       else enterFullscreen();
+    } else if (e.code === "Space") {
+      e.preventDefault();
+      sendMediaControl("togglePlay");
+    } else if (e.key === "ArrowLeft") {
+      sendMediaControl("seek", -10);
+    } else if (e.key === "ArrowRight") {
+      sendMediaControl("seek", 10);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setState({ masterGain: Math.min(2, Math.round(((state.masterGain ?? 1) + 0.1) * 100) / 100) });
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setState({ masterGain: Math.max(0, Math.round(((state.masterGain ?? 1) - 0.1) * 100) / 100) });
     }
   });
 

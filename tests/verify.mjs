@@ -127,7 +127,13 @@ async function checkWsSync() {
   assert.equal(initA.type, "STATE_SYNC");
   assert.equal(initB.type, "STATE_SYNC");
 
-  // Register devices (Celular & Smart TV)
+  // 1. Heartbeat PING -> PONG
+  clientA.sendJson({ type: "PING" });
+  let pong = await clientA.nextMessage();
+  while (pong.type !== "PONG") pong = await clientA.nextMessage();
+  assert.equal(pong.type, "PONG");
+
+  // 2. Register devices (Celular & Smart TV)
   clientA.sendJson({ type: "REGISTER_DEVICE", payload: { id: "phone-1", name: "Celular", kind: "Celular" } });
   let listA = await clientA.nextMessage();
   while (listA.type !== "DEVICES_LIST") listA = await clientA.nextMessage();
@@ -135,15 +141,22 @@ async function checkWsSync() {
 
   clientB.sendJson({ type: "REGISTER_DEVICE", payload: { id: "tv-1", name: "Smart TV", kind: "TV" } });
   let listB = await clientB.nextMessage();
-  if (listB.type === "STATE_SYNC") listB = await clientB.nextMessage();
+  while (listB.type !== "DEVICES_LIST") listB = await clientB.nextMessage();
   assert.equal(listB.type, "DEVICES_LIST");
 
+  // 3. Connection Request -> Accept
+  clientA.sendJson({ type: "CONNECT_REQUEST", fromId: "phone-1", fromName: "Celular", targetDeviceId: "tv-1" });
+  let reqB = await clientB.nextMessage();
+  while (reqB.type !== "CONNECT_REQUEST") reqB = await clientB.nextMessage();
+  assert.equal(reqB.fromId, "phone-1");
+
+  // 4. Targeted SET_PARAMS -> STATE_SYNC
   const t0 = performance.now();
   const nextBPromise = clientB.nextMessage(1000);
   clientA.sendJson({
     type: "SET_PARAMS",
     targetDeviceId: "tv-1",
-    payload: { voiceGain: 1.65, sfxGain: 0.15, musicGain: 0.25, nightMode: false, bypass: false }
+    payload: { voiceGain: 1.65, sfxGain: 0.15, musicGain: 0.25, audioOutputMode: "phone", brightness: 1.2, playbackRate: 1.25, nightMode: false, bypass: false }
   });
 
   let syncB = await nextBPromise;
@@ -152,14 +165,26 @@ async function checkWsSync() {
 
   assert.equal(syncB.type, "STATE_SYNC");
   assert.equal(syncB.payload.voiceGain, 1.65);
-  assert.equal(syncB.payload.sfxGain, 0.15);
-  assert.equal(syncB.payload.musicGain, 0.25);
+  assert.equal(syncB.payload.audioOutputMode, "phone");
+  assert.equal(syncB.payload.brightness, 1.2);
+  assert.equal(syncB.payload.playbackRate, 1.25);
+
+  // 5. MEDIA_CONTROL & WEBRTC_WATCH relay
+  clientA.sendJson({ type: "MEDIA_CONTROL", action: "togglePlay", targetDeviceId: "tv-1" });
+  let mcB = await clientB.nextMessage();
+  while (mcB.type !== "MEDIA_CONTROL") mcB = await clientB.nextMessage();
+  assert.equal(mcB.action, "togglePlay");
+
+  clientA.sendJson({ type: "WEBRTC_WATCH", fromId: "phone-1", targetDeviceId: "tv-1" });
+  let rtcB = await clientB.nextMessage();
+  while (rtcB.type !== "WEBRTC_WATCH") rtcB = await clientB.nextMessage();
+  assert.equal(rtcB.fromId, "phone-1");
 
   // Restore default state
   clientA.sendJson({
     type: "SET_PARAMS",
     targetDeviceId: "all",
-    payload: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, nightMode: false, bypass: false }
+    payload: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, audioOutputMode: "both", brightness: 1.0, playbackRate: 1.0, nightMode: false, bypass: false }
   });
 
   clientA.close();

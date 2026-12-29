@@ -477,6 +477,17 @@
     return outStream.getTracks().length > 0 ? outStream : null;
   }
 
+  function boostSdpBitrate(sdp) {
+    if (!sdp) return sdp;
+    return sdp.replace(
+      /(m=video .*\r\n)/,
+      "$1b=AS:8000\r\n"
+    ).replace(
+      /(a=fmtp:.*\r\n)/g,
+      "$1a=fmtp:96 x-google-min-bitrate=3000;x-google-start-bitrate=5000;x-google-max-bitrate=8000\r\n"
+    );
+  }
+
   async function handleWebRtcWatch(viewerId) {
     const stream = getBroadcastStream();
     if (!stream || !ws || ws.readyState !== WebSocket.OPEN) return;
@@ -485,28 +496,47 @@
     }
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(viewerId, pc);
-    stream.getTracks().forEach((track) => {
-      const sender = pc.addTrack(track, stream);
-      try {
-        const params = sender.getParameters();
-        if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
-        if (track.kind === "video") {
-          params.degradationPreference = "balanced";
-          params.encodings[0].maxBitrate = 4500000;
-          params.encodings[0].maxFramerate = 30;
-        } else if (track.kind === "audio") {
-          params.encodings[0].maxBitrate = 160000;
+    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+    // Prefer hardware H.264 / VP9 when available
+    try {
+      const caps = RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities("video");
+      if (caps && caps.codecs) {
+        const preferred = caps.codecs.filter((c) => /H264|VP9/i.test(c.mimeType));
+        const others = caps.codecs.filter((c) => !/H264|VP9/i.test(c.mimeType));
+        const videoTransceiver = pc.getTransceivers().find((t) => t.sender.track && t.sender.track.kind === "video");
+        if (videoTransceiver && videoTransceiver.setCodecPreferences && preferred.length > 0) {
+          videoTransceiver.setCodecPreferences([...preferred, ...others]);
         }
-        sender.setParameters(params).catch(() => {});
-      } catch (_) {}
-    });
+      }
+    } catch (_) {}
+
     pc.onicecandidate = (e) => {
       if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: deviceIdentity.id, targetDeviceId: viewerId, candidate: e.candidate }));
       }
     };
     const offer = await pc.createOffer();
+    offer.sdp = boostSdpBitrate(offer.sdp);
     await pc.setLocalDescription(offer);
+
+    // Apply bitrate & maintain-resolution after setLocalDescription
+    pc.getSenders().forEach((sender) => {
+      if (!sender.track) return;
+      try {
+        const params = sender.getParameters();
+        if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+        if (sender.track.kind === "video") {
+          params.degradationPreference = "maintain-resolution";
+          params.encodings[0].maxBitrate = 8000000;
+          params.encodings[0].maxFramerate = 30;
+        } else if (sender.track.kind === "audio") {
+          params.encodings[0].maxBitrate = 192000;
+        }
+        sender.setParameters(params).catch(() => {});
+      } catch (_) {}
+    });
+
     ws.send(JSON.stringify({ type: "WEBRTC_OFFER", fromId: deviceIdentity.id, targetDeviceId: viewerId, sdp: pc.localDescription }));
   }
 
@@ -914,6 +944,8 @@
     els.fsEnhanceBtn.addEventListener("click", () => {
       const on = els.localVideo.classList.toggle("video-enhanced");
       els.fsEnhanceBtn.setAttribute("aria-pressed", String(on));
+      updateUI();
+      showToast(on ? "Realce HD: Ligado" : "Realce HD: Desligado");
     });
   }
   if (els.fsFitBtn) {
@@ -1325,6 +1357,17 @@
     return outStream.getTracks().length > 0 ? outStream : null;
   }
 
+  function boostSdpBitrate(sdp) {
+    if (!sdp) return sdp;
+    return sdp.replace(
+      /(m=video .*\r\n)/,
+      "$1b=AS:8000\r\n"
+    ).replace(
+      /(a=fmtp:.*\r\n)/g,
+      "$1a=fmtp:96 x-google-min-bitrate=3000;x-google-start-bitrate=5000;x-google-max-bitrate=8000\r\n"
+    );
+  }
+
   async function handleWebRtcWatch(viewerId) {
     const stream = getBroadcastStream();
     if (!stream || !ws || ws.readyState !== WebSocket.OPEN) return;
@@ -1333,28 +1376,47 @@
     }
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(viewerId, pc);
-    stream.getTracks().forEach((track) => {
-      const sender = pc.addTrack(track, stream);
-      try {
-        const params = sender.getParameters();
-        if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
-        if (track.kind === "video") {
-          params.degradationPreference = "balanced";
-          params.encodings[0].maxBitrate = 4500000;
-          params.encodings[0].maxFramerate = 30;
-        } else if (track.kind === "audio") {
-          params.encodings[0].maxBitrate = 160000;
+    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+    // Prefer hardware H.264 / VP9 when available
+    try {
+      const caps = RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities("video");
+      if (caps && caps.codecs) {
+        const preferred = caps.codecs.filter((c) => /H264|VP9/i.test(c.mimeType));
+        const others = caps.codecs.filter((c) => !/H264|VP9/i.test(c.mimeType));
+        const videoTransceiver = pc.getTransceivers().find((t) => t.sender.track && t.sender.track.kind === "video");
+        if (videoTransceiver && videoTransceiver.setCodecPreferences && preferred.length > 0) {
+          videoTransceiver.setCodecPreferences([...preferred, ...others]);
         }
-        sender.setParameters(params).catch(() => {});
-      } catch (_) {}
-    });
+      }
+    } catch (_) {}
+
     pc.onicecandidate = (e) => {
       if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: deviceIdentity.id, targetDeviceId: viewerId, candidate: e.candidate }));
       }
     };
     const offer = await pc.createOffer();
+    offer.sdp = boostSdpBitrate(offer.sdp);
     await pc.setLocalDescription(offer);
+
+    // Apply bitrate & maintain-resolution after setLocalDescription
+    pc.getSenders().forEach((sender) => {
+      if (!sender.track) return;
+      try {
+        const params = sender.getParameters();
+        if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+        if (sender.track.kind === "video") {
+          params.degradationPreference = "maintain-resolution";
+          params.encodings[0].maxBitrate = 8000000;
+          params.encodings[0].maxFramerate = 30;
+        } else if (sender.track.kind === "audio") {
+          params.encodings[0].maxBitrate = 192000;
+        }
+        sender.setParameters(params).catch(() => {});
+      } catch (_) {}
+    });
+
     ws.send(JSON.stringify({ type: "WEBRTC_OFFER", fromId: deviceIdentity.id, targetDeviceId: viewerId, sdp: pc.localDescription }));
   }
 

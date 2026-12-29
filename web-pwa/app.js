@@ -610,6 +610,33 @@
     });
   }
 
+  // Living Status Dot: click to test live network ping & reconnect
+  if (els.wsStatus) {
+    els.wsStatus.addEventListener("click", async () => {
+      const t0 = performance.now();
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        showToast(`Online · Ping ${ms} ms · ${data.clients || 1} aparelho(s)`);
+      } catch (_) {
+        showToast("Reconectando...");
+        connectWebSocket();
+      }
+    });
+  }
+
+  // Smooth Tab Navigation (Mixer / Mídia / Rede & TV)
+  document.querySelectorAll(".nav-tab").forEach((tabBtn) => {
+    tabBtn.addEventListener("click", () => {
+      const target = tabBtn.dataset.tab;
+      document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("active", b === tabBtn));
+      document.querySelectorAll(".tab-panel").forEach((panel) => {
+        panel.classList.toggle("hidden-tab", panel.dataset.panel !== target);
+      });
+    });
+  });
+
   updateUI();
     if (broadcast) sendWsParams();
   }
@@ -1016,6 +1043,8 @@
     ws.addEventListener("open", () => {
       wsReconnectDelay = 2000;
       els.wsStatus.classList.add("online");
+      const lbl = els.wsStatus.querySelector("span");
+      if (lbl) lbl.textContent = "Online";
       registerDeviceWs();
     });
 
@@ -1056,6 +1085,8 @@
 
     ws.addEventListener("close", () => {
       els.wsStatus.classList.remove("online");
+      const lbl = els.wsStatus.querySelector("span");
+      if (lbl) lbl.textContent = "Offline";
       wsReconnectTimer = setTimeout(connectWebSocket, wsReconnectDelay);
       wsReconnectDelay = Math.min(5000, Math.round(wsReconnectDelay * 1.5));
     });
@@ -1298,6 +1329,33 @@
       pendingConnectFromId = null;
     });
   }
+
+  // Living Status Dot: click to test live network ping & reconnect
+  if (els.wsStatus) {
+    els.wsStatus.addEventListener("click", async () => {
+      const t0 = performance.now();
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        showToast(`Online · Ping ${ms} ms · ${data.clients || 1} aparelho(s)`);
+      } catch (_) {
+        showToast("Reconectando...");
+        connectWebSocket();
+      }
+    });
+  }
+
+  // Smooth Tab Navigation (Mixer / Mídia / Rede & TV)
+  document.querySelectorAll(".nav-tab").forEach((tabBtn) => {
+    tabBtn.addEventListener("click", () => {
+      const target = tabBtn.dataset.tab;
+      document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("active", b === tabBtn));
+      document.querySelectorAll(".tab-panel").forEach((panel) => {
+        panel.classList.toggle("hidden-tab", panel.dataset.panel !== target);
+      });
+    });
+  });
 
   updateUI();
   loadNetworkInfo();

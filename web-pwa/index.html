@@ -15,7 +15,9 @@
     <header class="topbar">
       <div class="brand">
         <h1>VoxControl</h1>
-        <span id="wsStatus" class="status-dot" title="Status da rede"><i></i></span>
+        <button id="wsStatus" class="status-dot" type="button" title="Clique para testar latência da rede">
+          <i></i><span>Offline</span>
+        </button>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         <button id="castBtn" class="btn-pill" type="button">Conectar / Cast</button>
@@ -23,8 +25,15 @@
       </div>
     </header>
 
+    <!-- Navegação Fluida -->
+    <nav class="nav-tabs" role="tablist" aria-label="Seções">
+      <button class="nav-tab active" data-tab="mixer" type="button">Mixer</button>
+      <button class="nav-tab" data-tab="media" type="button">Mídia</button>
+      <button class="nav-tab" data-tab="network" type="button">Rede &amp; TV</button>
+    </nav>
+
     <!-- Perfis Rápidos -->
-    <section class="presets-row" role="group" aria-label="Perfis">
+    <section class="presets-row tab-panel" data-panel="mixer" role="group" aria-label="Perfis">
       <button class="preset-btn active" data-preset="default" type="button">Equilibrado</button>
       <button class="preset-btn" data-preset="voice" type="button">Só Voz</button>
       <button class="preset-btn" data-preset="night" type="button">Modo Noturno</button>
@@ -32,7 +41,7 @@
     </section>
 
     <!-- 3 Faixas Independentes -->
-    <section class="card mixer-card" aria-label="Controle de Faixas">
+    <section class="card mixer-card tab-panel" data-panel="mixer" aria-label="Controle de Faixas">
       <div class="stem-group">
         <div class="stem-head">
           <label for="voiceGain">Voz <small>Diálogos (até 400%)</small></label>
@@ -67,7 +76,7 @@
     </section>
 
     <!-- Conectar Mídia -->
-    <section class="card source-card" aria-label="Mídia">
+    <section class="card source-card tab-panel hidden-tab" data-panel="media" aria-label="Mídia">
       <div class="source-actions">
         <button id="captureTabBtn" class="btn-primary" type="button">Capturar Streaming</button>
         <label class="btn-secondary">
@@ -116,8 +125,8 @@
       </div>
     </section>
 
-    <!-- Dispositivos & TV (Retrátil) -->
-    <details class="card network-details">
+    <!-- Dispositivos & TV -->
+    <details class="card network-details tab-panel hidden-tab" data-panel="network" open>
       <summary>
         <span>Dispositivos &amp; TV (Mesma Rede)</span>
         <span id="clientsBadge" class="muted">1 online</span>

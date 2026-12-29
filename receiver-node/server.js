@@ -106,7 +106,11 @@ function discoverLanDevices(timeoutMs = 1500) {
   });
 }
 function getDevicesList() {
-  return Array.from(deviceRegistry.values());
+  const unique = new Map();
+  for (const dev of deviceRegistry.values()) {
+    unique.set(dev.id, dev);
+  }
+  return Array.from(unique.values());
 }
 
 function broadcastDevicesList() {
@@ -325,8 +329,14 @@ function handleWsUpgrade(req, socket) {
       try {
         const msg = JSON.parse(text);
         if (msg.type === "REGISTER_DEVICE" && msg.payload) {
+          const devId = String(msg.payload.id || `dev-${wsClients.size}`);
+          for (const [oldSock, info] of deviceRegistry.entries()) {
+            if (oldSock !== socket && info.id === devId) {
+              deviceRegistry.delete(oldSock);
+            }
+          }
           deviceRegistry.set(socket, {
-            id: String(msg.payload.id || `dev-${wsClients.size}`),
+            id: devId,
             name: String(msg.payload.name || "Dispositivo"),
             kind: String(msg.payload.kind || "PC")
           });

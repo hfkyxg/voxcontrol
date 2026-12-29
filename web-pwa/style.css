@@ -53,6 +53,21 @@ body {
   letter-spacing: -0.02em;
 }
 
+.status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
 .status-dot i {
   display: inline-block;
   width: 8px;
@@ -61,9 +76,64 @@ body {
   background: #3f3f46;
 }
 
+.status-dot.online {
+  color: #e4e4e7;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
 .status-dot.online i {
   background: var(--success);
-  box-shadow: 0 0 8px var(--success);
+  animation: livePulse 2s infinite;
+}
+
+@keyframes livePulse {
+  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+  70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+.nav-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.nav-tab {
+  padding: 8px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.nav-tab.active {
+  background: #ffffff;
+  color: #000000;
+}
+
+.tab-panel {
+  animation: fadeSlide 0.22s ease;
+}
+
+.tab-panel.hidden-tab {
+  display: none;
+}
+
+@keyframes fadeSlide {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+button:active {
+  transform: scale(0.97);
 }
 
 .btn-pill {

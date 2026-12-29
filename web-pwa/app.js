@@ -416,7 +416,21 @@
     }
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(viewerId, pc);
-    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    stream.getTracks().forEach((track) => {
+      const sender = pc.addTrack(track, stream);
+      try {
+        const params = sender.getParameters();
+        if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+        if (track.kind === "video") {
+          params.degradationPreference = "maintain-resolution";
+          params.encodings[0].maxBitrate = 12000000;
+          params.encodings[0].maxFramerate = 60;
+        } else if (track.kind === "audio") {
+          params.encodings[0].maxBitrate = 256000;
+        }
+        sender.setParameters(params).catch(() => {});
+      } catch (_) {}
+    });
     pc.onicecandidate = (e) => {
       if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: deviceIdentity.id, targetDeviceId: viewerId, candidate: e.candidate }));
@@ -434,6 +448,10 @@
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(broadcasterId, pc);
     pc.ontrack = (e) => {
+      if (e.receiver) {
+        if ("playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0;
+        if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0;
+      }
       if (e.streams && e.streams[0]) {
         els.localVideo.setAttribute("playsinline", "");
         els.localVideo.autoplay = true;
@@ -441,10 +459,16 @@
         els.localVideo.muted = false;
         els.localVideo.controls = true;
         els.videoContainer.classList.remove("hidden");
+        switchTab("media");
+        els.localVideo.onloadedmetadata = () => {
+          if (els.localVideo.videoWidth > 0) {
+            els.activeSourceBadge.textContent = `Espelhamento (${els.localVideo.videoWidth}×${els.localVideo.videoHeight})`;
+          }
+        };
         els.localVideo.play().catch(() => {
           showToast("Toque no vídeo para iniciar o som");
         });
-        els.activeSourceBadge.textContent = "Assistindo Ao Vivo (Wi-Fi)";
+        els.activeSourceBadge.textContent = "Espelhamento Ao Vivo (Wi-Fi)";
       }
     };
     pc.onicecandidate = (e) => {
@@ -626,15 +650,16 @@
     });
   }
 
+  function switchTab(target) {
+    document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("hidden-tab", panel.dataset.panel !== target);
+    });
+  }
+
   // Smooth Tab Navigation (Mixer / Mídia / Rede & TV)
   document.querySelectorAll(".nav-tab").forEach((tabBtn) => {
-    tabBtn.addEventListener("click", () => {
-      const target = tabBtn.dataset.tab;
-      document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("active", b === tabBtn));
-      document.querySelectorAll(".tab-panel").forEach((panel) => {
-        panel.classList.toggle("hidden-tab", panel.dataset.panel !== target);
-      });
-    });
+    tabBtn.addEventListener("click", () => switchTab(tabBtn.dataset.tab));
   });
 
   updateUI();
@@ -1136,7 +1161,21 @@
     }
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(viewerId, pc);
-    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    stream.getTracks().forEach((track) => {
+      const sender = pc.addTrack(track, stream);
+      try {
+        const params = sender.getParameters();
+        if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+        if (track.kind === "video") {
+          params.degradationPreference = "maintain-resolution";
+          params.encodings[0].maxBitrate = 12000000;
+          params.encodings[0].maxFramerate = 60;
+        } else if (track.kind === "audio") {
+          params.encodings[0].maxBitrate = 256000;
+        }
+        sender.setParameters(params).catch(() => {});
+      } catch (_) {}
+    });
     pc.onicecandidate = (e) => {
       if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: deviceIdentity.id, targetDeviceId: viewerId, candidate: e.candidate }));
@@ -1154,6 +1193,10 @@
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(broadcasterId, pc);
     pc.ontrack = (e) => {
+      if (e.receiver) {
+        if ("playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0;
+        if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0;
+      }
       if (e.streams && e.streams[0]) {
         els.localVideo.setAttribute("playsinline", "");
         els.localVideo.autoplay = true;
@@ -1161,10 +1204,16 @@
         els.localVideo.muted = false;
         els.localVideo.controls = true;
         els.videoContainer.classList.remove("hidden");
+        switchTab("media");
+        els.localVideo.onloadedmetadata = () => {
+          if (els.localVideo.videoWidth > 0) {
+            els.activeSourceBadge.textContent = `Espelhamento (${els.localVideo.videoWidth}×${els.localVideo.videoHeight})`;
+          }
+        };
         els.localVideo.play().catch(() => {
           showToast("Toque no vídeo para iniciar o som");
         });
-        els.activeSourceBadge.textContent = "Assistindo Ao Vivo (Wi-Fi)";
+        els.activeSourceBadge.textContent = "Espelhamento Ao Vivo (Wi-Fi)";
       }
     };
     pc.onicecandidate = (e) => {
@@ -1346,15 +1395,16 @@
     });
   }
 
+  function switchTab(target) {
+    document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("hidden-tab", panel.dataset.panel !== target);
+    });
+  }
+
   // Smooth Tab Navigation (Mixer / Mídia / Rede & TV)
   document.querySelectorAll(".nav-tab").forEach((tabBtn) => {
-    tabBtn.addEventListener("click", () => {
-      const target = tabBtn.dataset.tab;
-      document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("active", b === tabBtn));
-      document.querySelectorAll(".tab-panel").forEach((panel) => {
-        panel.classList.toggle("hidden-tab", panel.dataset.panel !== target);
-      });
-    });
+    tabBtn.addEventListener("click", () => switchTab(tabBtn.dataset.tab));
   });
 
   updateUI();

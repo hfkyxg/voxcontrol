@@ -18,6 +18,8 @@ async function checkHttp() {
   assert.ok(netInfo.lanUrl && netInfo.lanUrl.startsWith("http://"), "Invalid lanUrl");
   const devs = await (await fetch(`${HTTP_BASE}/api/devices`)).json();
   assert.ok(Array.isArray(devs.devices), "Invalid /api/devices");
+  const disc = await (await fetch(`${HTTP_BASE}/api/discover`)).json();
+  assert.ok(Array.isArray(disc.lanDevices) && Array.isArray(disc.webDevices), "Invalid /api/discover");
   console.log("HTTP_OK:", routes.join(", "));
 }
 

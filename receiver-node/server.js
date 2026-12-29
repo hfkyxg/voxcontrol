@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import dgram from "node:dgram";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -46,6 +47,62 @@ function saveStateToDisk() {
 const wsClients = new Set();
 const deviceRegistry = new Map();
 
+function discoverLanDevices(timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    const found = new Map();
+    let socket;
+    try {
+      socket = dgram.createSocket({ type: "udp4", reuseAddr: true });
+    } catch (_) {
+      resolve([]);
+      return;
+    }
+
+    const msg = Buffer.from(
+      "M-SEARCH * HTTP/1.1\r\n" +
+        "HOST: 239.255.255.250:1900\r\n" +
+        'MAN: "ssdp:discover"\r\n' +
+        "MX: 1\r\n" +
+        "ST: ssdp:all\r\n\r\n"
+    );
+
+    socket.on("message", (buf, rinfo) => {
+      const text = buf.toString("utf8");
+      const serverMatch = text.match(/^SERVER:\s*(.+)$/im);
+      const stMatch = text.match(/^ST:\s*(.+)$/im);
+      const locMatch = text.match(/^LOCATION:\s*(.+)$/im);
+      const server = serverMatch ? serverMatch[1].trim() : "Dispositivo UPnP/DLNA";
+      const st = stMatch ? stMatch[1].trim() : "";
+      const key = `${rinfo.address}`;
+      if (!found.has(key)) {
+        found.set(key, {
+          ip: rinfo.address,
+          server,
+          st,
+          location: locMatch ? locMatch[1].trim() : "",
+          label: server.split("/")[0].slice(0, 36)
+        });
+      }
+    });
+
+    socket.on("error", () => {
+      try { socket.close(); } catch (_) {}
+      resolve(Array.from(found.values()));
+    });
+
+    socket.bind(0, () => {
+      try {
+        socket.setMulticastTTL(2);
+        socket.send(msg, 0, msg.length, 1900, "239.255.255.250");
+      } catch (_) {}
+    });
+
+    setTimeout(() => {
+      try { socket.close(); } catch (_) {}
+      resolve(Array.from(found.values()));
+    }, timeoutMs);
+  });
+}
 function getDevicesList() {
   return Array.from(deviceRegistry.values());
 }
@@ -169,6 +226,14 @@ const httpServer = http.createServer((req, res) => {
     return;
   }
 
+  if (urlPath === "/api/discover") {
+    discoverLanDevices(1400).then((lanDevices) => {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ lanDevices, webDevices: getDevicesList() }));
+    });
+    return;
+  }
+
   if (urlPath === "/api/network") {
     const lanIp = getLanIp();
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
@@ -249,6 +314,26 @@ wsServer.on("upgrade", (req, socket) => {
           currentState = { ...currentState, ...msg.payload };
           saveStateToDisk();
           broadcastState(socket, msg.targetDeviceId || "all");
+        } else if (msg.type === "CONNECT_REQUEST" && msg.targetDeviceId) {
+          const frame = encodeWsText(JSON.stringify({
+            type: "CONNECT_REQUEST",
+            fromId: msg.fromId,
+            fromName: msg.fromName || "Dispositivo",
+            targetDeviceId: msg.targetDeviceId
+          }));
+          for (const [sock, info] of deviceRegistry.entries()) {
+            if (info.id === msg.targetDeviceId && !sock.destroyed) sock.write(frame);
+          }
+        } else if (msg.type === "CONNECT_ACCEPT" && msg.targetDeviceId) {
+          const frame = encodeWsText(JSON.stringify({
+            type: "CONNECT_ACCEPT",
+            fromId: msg.fromId,
+            fromName: msg.fromName || "Dispositivo",
+            targetDeviceId: msg.targetDeviceId
+          }));
+          for (const [sock, info] of deviceRegistry.entries()) {
+            if (info.id === msg.targetDeviceId && !sock.destroyed) sock.write(frame);
+          }
         }
       } catch (_) {}
     });

@@ -17,7 +17,10 @@
         <h1>VoxControl</h1>
         <span id="wsStatus" class="status-dot" title="Status da rede"><i></i></span>
       </div>
-      <button id="bypassBtn" class="btn-pill" type="button" aria-pressed="false">Bypass</button>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="castBtn" class="btn-pill" type="button">Conectar / Cast</button>
+        <button id="bypassBtn" class="btn-pill" type="button" aria-pressed="false">Bypass</button>
+      </div>
     </header>
 
     <!-- Perfis Rápidos -->
@@ -124,6 +127,47 @@
       </div>
     </details>
   </main>
+
+  <!-- Banner de Solicitação de Conexão -->
+  <div id="connectBanner" class="connect-banner hidden" role="dialog" aria-label="Solicitação de conexão">
+    <span id="connectBannerText">Dispositivo quer controlar o áudio</span>
+    <div style="display:flex;gap:8px;">
+      <button id="acceptConnectBtn" class="btn-primary" type="button" style="padding:6px 12px;">Aceitar</button>
+      <button id="declineConnectBtn" class="btn-secondary" type="button" style="padding:6px 12px;">Recusar</button>
+    </div>
+  </div>
+
+  <!-- Modal Cast & Dispositivos na Rede -->
+  <div id="castModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Conectar e Transmitir">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Conectar &amp; Transmitir (Zero Instalação)</h2>
+        <button id="closeCastBtn" class="btn-pill" type="button">Fechar</button>
+      </div>
+
+      <div class="modal-section">
+        <div class="modal-row-head">
+          <span>Dispositivos VoxControl Online</span>
+          <button id="scanLanBtn" class="btn-link" type="button">Escanear Rede</button>
+        </div>
+        <div id="castWebDevices" class="devices-list"></div>
+      </div>
+
+      <div class="modal-section">
+        <div class="modal-row-head">
+          <span>TVs &amp; Aparelhos no Wi-Fi (SSDP/UPnP)</span>
+          <button id="nativeCastBtn" class="btn-link" type="button">Transmitir (Cast/AirPlay)</button>
+        </div>
+        <div id="castLanDevices" class="devices-list">
+          <div class="muted">Clique em Escanear Rede para buscar TVs...</div>
+        </div>
+      </div>
+
+      <p class="muted" style="font-size:0.74rem;line-height:1.4;">
+        Sem instalar nada: abra o link ou QR Code na TV, celular ou notebook para controlar e sincronizar o áudio instantaneamente.
+      </p>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

@@ -48,7 +48,18 @@
     devicesList: document.getElementById("devicesList"),
     qrImg: document.getElementById("qrImg"),
     lanUrlText: document.getElementById("lanUrlText"),
-    copyLanBtn: document.getElementById("copyLanBtn")
+    copyLanBtn: document.getElementById("copyLanBtn"),
+    castBtn: document.getElementById("castBtn"),
+    castModal: document.getElementById("castModal"),
+    closeCastBtn: document.getElementById("closeCastBtn"),
+    scanLanBtn: document.getElementById("scanLanBtn"),
+    nativeCastBtn: document.getElementById("nativeCastBtn"),
+    castWebDevices: document.getElementById("castWebDevices"),
+    castLanDevices: document.getElementById("castLanDevices"),
+    connectBanner: document.getElementById("connectBanner"),
+    connectBannerText: document.getElementById("connectBannerText"),
+    acceptConnectBtn: document.getElementById("acceptConnectBtn"),
+    declineConnectBtn: document.getElementById("declineConnectBtn")
   };
 
   let audioCtx = null;
@@ -355,6 +366,106 @@
       else enterFullscreen();
     }
   });
+
+  let pendingConnectFromId = null;
+
+  async function scanNetworkDevices() {
+    if (els.castLanDevices) els.castLanDevices.innerHTML = `<div class="muted">Escaneando rede Wi-Fi...</div>`;
+    try {
+      const res = await fetch("/api/discover");
+      if (!res.ok) return;
+      const data = await res.json();
+
+      if (els.castWebDevices) {
+        els.castWebDevices.innerHTML = "";
+        (data.webDevices || []).forEach((d) => {
+          const btn = document.createElement("button");
+          btn.className = "device-item";
+          btn.type = "button";
+          const isSelf = d.id === deviceIdentity.id;
+          btn.innerHTML = `<span>${d.kind}: ${d.name}${isSelf ? " (Este)" : ""}</span><span>${isSelf ? "Local" : "Solicitar Conexão"}</span>`;
+          if (!isSelf) {
+            btn.addEventListener("click", () => {
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                  type: "CONNECT_REQUEST",
+                  fromId: deviceIdentity.id,
+                  fromName: deviceIdentity.name,
+                  targetDeviceId: d.id
+                }));
+                showToast(`Solicitação enviada para ${d.name}`);
+              }
+            });
+          }
+          els.castWebDevices.appendChild(btn);
+        });
+      }
+
+      if (els.castLanDevices) {
+        els.castLanDevices.innerHTML = "";
+        const list = data.lanDevices || [];
+        if (list.length === 0) {
+          els.castLanDevices.innerHTML = `<div class="muted">Nenhuma TV UPnP/DLNA respondeu. Use o QR Code ou Transmitir.</div>`;
+        } else {
+          list.forEach((d) => {
+            const row = document.createElement("div");
+            row.className = "device-item";
+            row.innerHTML = `<span>${d.label} (${d.ip})</span><span>Wi-Fi</span>`;
+            els.castLanDevices.appendChild(row);
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (els.castBtn) {
+    els.castBtn.addEventListener("click", () => {
+      els.castModal.classList.remove("hidden");
+      scanNetworkDevices();
+    });
+  }
+  if (els.closeCastBtn) {
+    els.closeCastBtn.addEventListener("click", () => els.castModal.classList.add("hidden"));
+  }
+  if (els.scanLanBtn) {
+    els.scanLanBtn.addEventListener("click", scanNetworkDevices);
+  }
+  if (els.nativeCastBtn) {
+    els.nativeCastBtn.addEventListener("click", async () => {
+      const vid = els.localVideo;
+      if (vid && vid.remote && typeof vid.remote.prompt === "function") {
+        try {
+          await vid.remote.prompt();
+          return;
+        } catch (_) {}
+      }
+      if (vid && typeof vid.webkitShowPlaybackTargetPicker === "function") {
+        vid.webkitShowPlaybackTargetPicker();
+        return;
+      }
+      showToast("Abra o link LAN no navegador da TV ou use o menu Transmitir do Chrome");
+    });
+  }
+  if (els.acceptConnectBtn) {
+    els.acceptConnectBtn.addEventListener("click", () => {
+      els.connectBanner.classList.add("hidden");
+      if (ws && ws.readyState === WebSocket.OPEN && pendingConnectFromId) {
+        ws.send(JSON.stringify({
+          type: "CONNECT_ACCEPT",
+          fromId: deviceIdentity.id,
+          fromName: deviceIdentity.name,
+          targetDeviceId: pendingConnectFromId
+        }));
+        showToast("Conexão aceita");
+      }
+    });
+  }
+  if (els.declineConnectBtn) {
+    els.declineConnectBtn.addEventListener("click", () => {
+      els.connectBanner.classList.add("hidden");
+      pendingConnectFromId = null;
+    });
+  }
 
   updateUI();
     if (broadcast) sendWsParams();
@@ -722,6 +833,14 @@
           if (msg.payload) setState(msg.payload, false);
         } else if (msg.type === "DEVICES_LIST" && Array.isArray(msg.devices)) {
           renderDevicesList(msg.devices);
+        } else if (msg.type === "CONNECT_REQUEST") {
+          pendingConnectFromId = msg.fromId;
+          els.connectBannerText.textContent = `${msg.fromName} quer controlar o áudio deste aparelho`;
+          els.connectBanner.classList.remove("hidden");
+        } else if (msg.type === "CONNECT_ACCEPT") {
+          targetDeviceId = msg.fromId;
+          showToast(`Conectado a ${msg.fromName}`);
+          if (els.castModal) els.castModal.classList.add("hidden");
         }
       } catch (_) {}
     });
@@ -761,6 +880,106 @@
       else enterFullscreen();
     }
   });
+
+  let pendingConnectFromId = null;
+
+  async function scanNetworkDevices() {
+    if (els.castLanDevices) els.castLanDevices.innerHTML = `<div class="muted">Escaneando rede Wi-Fi...</div>`;
+    try {
+      const res = await fetch("/api/discover");
+      if (!res.ok) return;
+      const data = await res.json();
+
+      if (els.castWebDevices) {
+        els.castWebDevices.innerHTML = "";
+        (data.webDevices || []).forEach((d) => {
+          const btn = document.createElement("button");
+          btn.className = "device-item";
+          btn.type = "button";
+          const isSelf = d.id === deviceIdentity.id;
+          btn.innerHTML = `<span>${d.kind}: ${d.name}${isSelf ? " (Este)" : ""}</span><span>${isSelf ? "Local" : "Solicitar Conexão"}</span>`;
+          if (!isSelf) {
+            btn.addEventListener("click", () => {
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                  type: "CONNECT_REQUEST",
+                  fromId: deviceIdentity.id,
+                  fromName: deviceIdentity.name,
+                  targetDeviceId: d.id
+                }));
+                showToast(`Solicitação enviada para ${d.name}`);
+              }
+            });
+          }
+          els.castWebDevices.appendChild(btn);
+        });
+      }
+
+      if (els.castLanDevices) {
+        els.castLanDevices.innerHTML = "";
+        const list = data.lanDevices || [];
+        if (list.length === 0) {
+          els.castLanDevices.innerHTML = `<div class="muted">Nenhuma TV UPnP/DLNA respondeu. Use o QR Code ou Transmitir.</div>`;
+        } else {
+          list.forEach((d) => {
+            const row = document.createElement("div");
+            row.className = "device-item";
+            row.innerHTML = `<span>${d.label} (${d.ip})</span><span>Wi-Fi</span>`;
+            els.castLanDevices.appendChild(row);
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (els.castBtn) {
+    els.castBtn.addEventListener("click", () => {
+      els.castModal.classList.remove("hidden");
+      scanNetworkDevices();
+    });
+  }
+  if (els.closeCastBtn) {
+    els.closeCastBtn.addEventListener("click", () => els.castModal.classList.add("hidden"));
+  }
+  if (els.scanLanBtn) {
+    els.scanLanBtn.addEventListener("click", scanNetworkDevices);
+  }
+  if (els.nativeCastBtn) {
+    els.nativeCastBtn.addEventListener("click", async () => {
+      const vid = els.localVideo;
+      if (vid && vid.remote && typeof vid.remote.prompt === "function") {
+        try {
+          await vid.remote.prompt();
+          return;
+        } catch (_) {}
+      }
+      if (vid && typeof vid.webkitShowPlaybackTargetPicker === "function") {
+        vid.webkitShowPlaybackTargetPicker();
+        return;
+      }
+      showToast("Abra o link LAN no navegador da TV ou use o menu Transmitir do Chrome");
+    });
+  }
+  if (els.acceptConnectBtn) {
+    els.acceptConnectBtn.addEventListener("click", () => {
+      els.connectBanner.classList.add("hidden");
+      if (ws && ws.readyState === WebSocket.OPEN && pendingConnectFromId) {
+        ws.send(JSON.stringify({
+          type: "CONNECT_ACCEPT",
+          fromId: deviceIdentity.id,
+          fromName: deviceIdentity.name,
+          targetDeviceId: pendingConnectFromId
+        }));
+        showToast("Conexão aceita");
+      }
+    });
+  }
+  if (els.declineConnectBtn) {
+    els.declineConnectBtn.addEventListener("click", () => {
+      els.connectBanner.classList.add("hidden");
+      pendingConnectFromId = null;
+    });
+  }
 
   updateUI();
   loadNetworkInfo();

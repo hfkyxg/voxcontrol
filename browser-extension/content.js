@@ -174,4 +174,33 @@
       }
     });
   }
+
+  // WebSocket Bridge to VoxControl Server (enables remote Play/Pause, Seek, Speed from Phone)
+  function connectBridgeWs() {
+    try {
+      const ws = new WebSocket("ws://127.0.0.1:8080");
+      ws.addEventListener("message", (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          const vid = document.querySelector("video");
+          if (msg.type === "MEDIA_CONTROL" && vid) {
+            if (msg.action === "togglePlay") {
+              if (vid.paused) vid.play().catch(() => {});
+              else vid.pause();
+            } else if (msg.action === "seek" && !Number.isNaN(vid.duration)) {
+              vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + (msg.value || 0)));
+            }
+          } else if (msg.type === "STATE_SYNC" && msg.payload) {
+            if (vid && msg.payload.playbackRate) {
+              vid.playbackRate = msg.payload.playbackRate;
+            }
+          }
+        } catch (_) {}
+      });
+      ws.addEventListener("close", () => {
+        setTimeout(connectBridgeWs, 5000);
+      });
+    } catch (_) {}
+  }
+  connectBridgeWs();
 })();

@@ -843,10 +843,20 @@
       if (vid.paused) vid.play().catch(() => {});
       else vid.pause();
     } else if (action === "seek") {
-      if (!Number.isNaN(vid.duration) && vid.duration > 0) {
+      if (!vid.srcObject && !Number.isNaN(vid.duration) && vid.duration > 0) {
         vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + value));
       }
     }
+  }
+
+  if (els.localVideo) {
+    const syncPlayLabel = () => {
+      const paused = els.localVideo.paused;
+      if (els.playPauseBtn) els.playPauseBtn.textContent = paused ? "Continuar" : "Pausar";
+      if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.textContent = paused ? "▶" : "⏸";
+    };
+    els.localVideo.addEventListener("play", syncPlayLabel);
+    els.localVideo.addEventListener("pause", syncPlayLabel);
   }
 
   if (els.playPauseBtn) els.playPauseBtn.addEventListener("click", () => sendMediaControl("togglePlay"));

@@ -7,7 +7,7 @@ const WS_HOST = "127.0.0.1";
 const WS_PORT = 8765;
 
 async function checkHttp() {
-  const routes = ["/", "/app.js", "/style.css", "/manifest.json", "/api/health", "/api/network", "/api/devices"];
+  const routes = ["/", "/app.js", "/dsp-processor.js", "/style.css", "/manifest.json", "/api/health", "/api/network", "/api/devices"];
   for (const route of routes) {
     const res = await fetch(`${HTTP_BASE}${route}`);
     assert.equal(res.status, 200, `Expected 200 for ${route}, got ${res.status}`);

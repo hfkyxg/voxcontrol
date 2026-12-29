@@ -44,6 +44,8 @@
 
   let audioCtx = null;
   let dsp = null;
+  let workletNode = null;
+  let audioInitPromise = null;
   let currentSourceNode = null;
   let activeStream = null;
   let mediaElementSource = null;
@@ -81,14 +83,35 @@
     };
   }
 
-  function ensureAudioContext() {
+  async function ensureAudioContext() {
     if (!audioCtx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AudioCtx({ latencyHint: "interactive" });
-      dsp = build3StemDsp(audioCtx);
-      applyDspParams();
     }
-    if (audioCtx.state === "suspended") audioCtx.resume();
+    if (!dsp && !audioInitPromise) {
+      audioInitPromise = (async () => {
+        if (audioCtx.audioWorklet) {
+          try {
+            await audioCtx.audioWorklet.addModule("dsp-processor.js");
+            const input = audioCtx.createGain();
+            workletNode = new AudioWorkletNode(audioCtx, "vox-stem-processor", {
+              numberOfInputs: 1,
+              numberOfOutputs: 1,
+              outputChannelCount: [2]
+            });
+            input.connect(workletNode);
+            workletNode.connect(audioCtx.destination);
+            dsp = { input, isWorklet: true };
+            applyDspParams();
+            return;
+          } catch (_) {}
+        }
+        dsp = build3StemDsp(audioCtx);
+        applyDspParams();
+      })();
+    }
+    if (audioInitPromise) await audioInitPromise;
+    if (audioCtx.state === "suspended") await audioCtx.resume();
     const ms = Math.round(((audioCtx.baseLatency || 0.004) + (audioCtx.outputLatency || 0.004)) * 1000);
     els.latencyBadge.textContent = `~${Math.max(3, ms)} ms`;
     return audioCtx;
@@ -251,6 +274,15 @@
     const now = audioCtx.currentTime;
     const tc = 0.015;
 
+    if (dsp.isWorklet && workletNode) {
+      workletNode.parameters.get("voiceGain").setTargetAtTime(state.voiceGain, now, tc);
+      workletNode.parameters.get("sfxGain").setTargetAtTime(state.sfxGain, now, tc);
+      workletNode.parameters.get("musicGain").setTargetAtTime(state.musicGain, now, tc);
+      workletNode.parameters.get("nightMode").setTargetAtTime(state.nightMode ? 1 : 0, now, tc);
+      workletNode.parameters.get("bypass").setTargetAtTime(state.bypass ? 1 : 0, now, 0.008);
+      return;
+    }
+
     dsp.voiceGainNode.gain.setTargetAtTime(state.voiceGain, now, tc);
     dsp.voicePresence.gain.setTargetAtTime(state.voiceGain > 1.05 ? 3.5 : 0, now, tc);
     dsp.sfxLowGain.gain.setTargetAtTime(state.sfxGain, now, tc);
@@ -358,8 +390,8 @@
   }
 
   // 3-Track Demo Synth: Voz (Mid) + Efeitos (Sub-Bass + Crisp) + Música (Wide Stereo Pad)
-  els.demoBtn.addEventListener("click", () => {
-    const ctx = ensureAudioContext();
+  els.demoBtn.addEventListener("click", async () => {
+    const ctx = await ensureAudioContext();
     if (demoRunning) {
       stopDemo();
       els.activeSourceBadge.textContent = "Aguardando mídia";
@@ -431,7 +463,7 @@
   });
 
   els.captureTabBtn.addEventListener("click", async () => {
-    const ctx = ensureAudioContext();
+    const ctx = await ensureAudioContext();
     stopActiveMediaSources();
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -455,10 +487,10 @@
     }
   });
 
-  els.localFileInput.addEventListener("change", (e) => {
+  els.localFileInput.addEventListener("change", async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    const ctx = ensureAudioContext();
+    const ctx = await ensureAudioContext();
     stopActiveMediaSources();
 
     els.localVideo.src = URL.createObjectURL(file);

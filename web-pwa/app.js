@@ -6,9 +6,9 @@
 
   const PRESETS = {
     default: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, masterGain: 1.0, brightness: 1.0, playbackRate: 1.0, audioOutputMode: "both", nightMode: false, activePreset: "default", bypass: false },
-    voice: { voiceGain: 2.8, sfxGain: 0.05, musicGain: 0.1, masterGain: 1.15, brightness: 1.0, playbackRate: 1.0, audioOutputMode: "both", nightMode: false, activePreset: "voice", bypass: false },
-    night: { voiceGain: 1.8, sfxGain: 0.2, musicGain: 0.4, masterGain: 0.95, brightness: 1.0, playbackRate: 1.0, audioOutputMode: "both", nightMode: true, activePreset: "night", bypass: false },
-    cinema: { voiceGain: 1.2, sfxGain: 1.65, musicGain: 1.4, masterGain: 1.1, brightness: 1.0, playbackRate: 1.0, audioOutputMode: "both", nightMode: false, activePreset: "cinema", bypass: false }
+    voice: { voiceGain: 1.85, sfxGain: 0.1, musicGain: 0.1, masterGain: 1.0, brightness: 1.0, playbackRate: 1.0, audioOutputMode: "both", nightMode: false, activePreset: "voice", bypass: false },
+    night: { voiceGain: 1.45, sfxGain: 0.2, musicGain: 0.35, masterGain: 0.9, brightness: 1.0, playbackRate: 1.0, audioOutputMode: "both", nightMode: true, activePreset: "night", bypass: false },
+    cinema: { voiceGain: 1.15, sfxGain: 1.35, musicGain: 1.2, masterGain: 1.0, brightness: 1.0, playbackRate: 1.0, audioOutputMode: "both", nightMode: false, activePreset: "cinema", bypass: false }
   };
 
   const els = {
@@ -185,16 +185,23 @@
     sideR.gain.value = -0.5;
     const sideSum = ctx.createGain();
 
-    const voiceHp = ctx.createBiquadFilter();
-    voiceHp.type = "highpass";
-    voiceHp.frequency.value = 300;
-    const voiceLp = ctx.createBiquadFilter();
-    voiceLp.type = "lowpass";
-    voiceLp.frequency.value = 3400;
+    // 24 dB/oct cascaded vocal isolation (280 Hz - 3.2 kHz)
+    const voiceHp1 = ctx.createBiquadFilter();
+    voiceHp1.type = "highpass";
+    voiceHp1.frequency.value = 280;
+    const voiceHp2 = ctx.createBiquadFilter();
+    voiceHp2.type = "highpass";
+    voiceHp2.frequency.value = 280;
+    const voiceLp1 = ctx.createBiquadFilter();
+    voiceLp1.type = "lowpass";
+    voiceLp1.frequency.value = 3200;
+    const voiceLp2 = ctx.createBiquadFilter();
+    voiceLp2.type = "lowpass";
+    voiceLp2.frequency.value = 3200;
     const voicePresence = ctx.createBiquadFilter();
     voicePresence.type = "peaking";
-    voicePresence.frequency.value = 2500;
-    voicePresence.Q.value = 1.0;
+    voicePresence.frequency.value = 2400;
+    voicePresence.Q.value = 1.1;
     const voiceGainNode = ctx.createGain();
 
     const sfxLowLp = ctx.createBiquadFilter();
@@ -224,8 +231,16 @@
     compressor.attack.value = 0.005;
     compressor.release.value = 0.15;
 
+    // Always-on Broadcast Loudness Leveler (prevents sudden loud volume spikes)
+    const leveler = ctx.createDynamicsCompressor();
+    leveler.threshold.value = -14;
+    leveler.knee.value = 12;
+    leveler.ratio.value = 6;
+    leveler.attack.value = 0.003;
+    leveler.release.value = 0.12;
+
     const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -1;
+    limiter.threshold.value = -2;
     limiter.knee.value = 0;
     limiter.ratio.value = 20;
     limiter.attack.value = 0.001;
@@ -250,7 +265,7 @@
     sideL.connect(sideSum);
     sideR.connect(sideSum);
 
-    midSum.connect(voiceHp).connect(voiceLp).connect(voicePresence).connect(voiceGainNode);
+    midSum.connect(voiceHp1).connect(voiceHp2).connect(voiceLp1).connect(voiceLp2).connect(voicePresence).connect(voiceGainNode);
     voiceGainNode.connect(outL);
     voiceGainNode.connect(outR);
 
@@ -262,14 +277,14 @@
     sfxLowGain.connect(outL);
     sfxLowGain.connect(outR);
 
-    input.connect(sfxHighHp).connect(sfxHighGain);
+    midSum.connect(sfxHighHp).connect(sfxHighGain);
     sfxHighGain.connect(outL);
     sfxHighGain.connect(outR);
 
     outL.connect(merger, 0, 0);
     outR.connect(merger, 0, 1);
 
-    merger.connect(compressor).connect(limiter).connect(masterGainNode).connect(wetGain);
+    merger.connect(compressor).connect(leveler).connect(limiter).connect(masterGainNode).connect(wetGain);
     wetGain.connect(localSpeakerGain);
     localSpeakerGain.connect(ctx.destination);
     wetGain.connect(streamDest);

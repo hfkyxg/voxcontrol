@@ -58,10 +58,10 @@
     <section class="card mixer-card tab-panel" data-panel="mixer" aria-label="Controle de Faixas">
       <div class="stem-group">
         <div class="stem-head">
-          <label for="voiceGain">Voz <small>Diálogos (até 400%)</small></label>
+          <label for="voiceGain">Voz <small>Diálogos (até 250%)</small></label>
           <output id="voiceGainOut" for="voiceGain">100%</output>
         </div>
-        <input id="voiceGain" type="range" min="0" max="4" step="0.1" value="1" data-default="1" />
+        <input id="voiceGain" type="range" min="0" max="2.5" step="0.05" value="1" data-default="1" />
       </div>
 
       <div class="stem-group">
@@ -142,7 +142,7 @@
               <span id="fsTimeDur" class="fs-time">00:00</span>
             </div>
             <div class="fs-sliders-row">
-              <label>Voz <input id="fsVoice" type="range" min="0" max="4" step="0.1" value="1" /></label>
+              <label>Voz <input id="fsVoice" type="range" min="0" max="2.5" step="0.05" value="1" /></label>
               <label>Efeitos <input id="fsSfx" type="range" min="0" max="2" step="0.05" value="1" /></label>
               <label>Música <input id="fsMusic" type="range" min="0" max="2" step="0.05" value="1" /></label>
               <label>Brilho <input id="fsBrightness" type="range" min="0.5" max="1.5" step="0.05" value="1" /></label>

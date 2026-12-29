@@ -84,8 +84,14 @@ body {
 
 .presets-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
+}
+
+@media (min-width: 520px) {
+  .presets-row {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 .preset-btn {
@@ -274,8 +280,14 @@ input[type="range"]::-moz-range-thumb {
 
 .source-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
+}
+
+@media (min-width: 520px) {
+  .source-actions {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 .playback-strip {
@@ -386,15 +398,17 @@ input[type="range"]::-moz-range-thumb {
 .video-container:-webkit-full-screen .fs-hud {
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  bottom: 18px;
   transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 14px;
-  padding: 10px 16px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.82);
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.16);
   z-index: 100000;
@@ -461,8 +475,21 @@ input[type="range"]::-moz-range-thumb {
 
 .device-identity-row {
   display: grid;
-  grid-template-columns: 1fr 95px auto;
+  grid-template-columns: 1fr 95px;
   gap: 8px;
+}
+
+.device-identity-row button {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 520px) {
+  .device-identity-row {
+    grid-template-columns: 1fr 95px auto;
+  }
+  .device-identity-row button {
+    grid-column: auto;
+  }
 }
 
 .text-input,

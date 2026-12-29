@@ -388,6 +388,11 @@
 
   // WebRTC LAN Broadcaster & Viewer (Zero-Install Live Streaming to Phone/TV)
   const rtcPeers = new Map();
+  const connectedViewers = new Set();
+
+  function notifyConnectedViewers() {
+    connectedViewers.forEach((viewerId) => handleWebRtcWatch(viewerId));
+  }
 
   function getBroadcastStream() {
     if (!dsp || !dsp.streamDest) return null;
@@ -430,11 +435,15 @@
     rtcPeers.set(broadcasterId, pc);
     pc.ontrack = (e) => {
       if (e.streams && e.streams[0]) {
+        els.localVideo.setAttribute("playsinline", "");
+        els.localVideo.autoplay = true;
         els.localVideo.srcObject = e.streams[0];
         els.localVideo.muted = false;
         els.localVideo.controls = true;
         els.videoContainer.classList.remove("hidden");
-        els.localVideo.play().catch(() => {});
+        els.localVideo.play().catch(() => {
+          showToast("Toque no vídeo para iniciar o som");
+        });
         els.activeSourceBadge.textContent = "Assistindo Ao Vivo (Wi-Fi)";
       }
     };
@@ -582,12 +591,14 @@
     els.acceptConnectBtn.addEventListener("click", () => {
       els.connectBanner.classList.add("hidden");
       if (ws && ws.readyState === WebSocket.OPEN && pendingConnectFromId) {
+        connectedViewers.add(pendingConnectFromId);
         ws.send(JSON.stringify({
           type: "CONNECT_ACCEPT",
           fromId: deviceIdentity.id,
           fromName: deviceIdentity.name,
           targetDeviceId: pendingConnectFromId
         }));
+        handleWebRtcWatch(pendingConnectFromId);
         showToast("Conexão aceita");
       }
     });
@@ -898,6 +909,7 @@
       els.localVideo.play().catch(() => {});
 
       els.activeSourceBadge.textContent = "Streaming Conectado";
+      notifyConnectedViewers();
       stream.getAudioTracks()[0].addEventListener("ended", () => {
         els.activeSourceBadge.textContent = "Aguardando mídia";
         els.localVideo.srcObject = null;
@@ -925,6 +937,7 @@
     }
     els.activeSourceBadge.textContent = file.name;
     els.localVideo.play().catch(() => {});
+    setTimeout(notifyConnectedViewers, 300);
   });
 
   // Network & Device Mapping
@@ -1034,6 +1047,9 @@
           targetDeviceId = msg.fromId;
           showToast(`Conectado a ${msg.fromName}`);
           if (els.castModal) els.castModal.classList.add("hidden");
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "WEBRTC_WATCH", fromId: deviceIdentity.id, targetDeviceId: msg.fromId }));
+          }
         }
       } catch (_) {}
     });
@@ -1061,6 +1077,11 @@
 
   // WebRTC LAN Broadcaster & Viewer (Zero-Install Live Streaming to Phone/TV)
   const rtcPeers = new Map();
+  const connectedViewers = new Set();
+
+  function notifyConnectedViewers() {
+    connectedViewers.forEach((viewerId) => handleWebRtcWatch(viewerId));
+  }
 
   function getBroadcastStream() {
     if (!dsp || !dsp.streamDest) return null;
@@ -1103,11 +1124,15 @@
     rtcPeers.set(broadcasterId, pc);
     pc.ontrack = (e) => {
       if (e.streams && e.streams[0]) {
+        els.localVideo.setAttribute("playsinline", "");
+        els.localVideo.autoplay = true;
         els.localVideo.srcObject = e.streams[0];
         els.localVideo.muted = false;
         els.localVideo.controls = true;
         els.videoContainer.classList.remove("hidden");
-        els.localVideo.play().catch(() => {});
+        els.localVideo.play().catch(() => {
+          showToast("Toque no vídeo para iniciar o som");
+        });
         els.activeSourceBadge.textContent = "Assistindo Ao Vivo (Wi-Fi)";
       }
     };
@@ -1255,12 +1280,14 @@
     els.acceptConnectBtn.addEventListener("click", () => {
       els.connectBanner.classList.add("hidden");
       if (ws && ws.readyState === WebSocket.OPEN && pendingConnectFromId) {
+        connectedViewers.add(pendingConnectFromId);
         ws.send(JSON.stringify({
           type: "CONNECT_ACCEPT",
           fromId: deviceIdentity.id,
           fromName: deviceIdentity.name,
           targetDeviceId: pendingConnectFromId
         }));
+        handleWebRtcWatch(pendingConnectFromId);
         showToast("Conexão aceita");
       }
     });

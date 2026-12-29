@@ -175,11 +175,13 @@
     });
   }
 
-  // WebSocket Bridge to VoxControl Server (enables remote Play/Pause, Seek, Speed from Phone)
+  // WebSocket Bridge to VoxControl Server (enables remote Play/Pause, Seek, Speed & Direct Video Stream)
+  const extPeers = new Map();
+
   function connectBridgeWs() {
     try {
       const ws = new WebSocket("ws://127.0.0.1:8080");
-      ws.addEventListener("message", (event) => {
+      ws.addEventListener("message", async (event) => {
         try {
           const msg = JSON.parse(event.data);
           const vid = document.querySelector("video");
@@ -193,15 +195,42 @@
               vid.currentTime = Math.max(0, Math.min(vid.duration, msg.value || 0));
             }
           } else if (msg.type === "STATE_SYNC" && msg.payload) {
-            if (vid && msg.payload.playbackRate) {
-              vid.playbackRate = msg.payload.playbackRate;
+            if (vid && msg.payload.playbackRate) vid.playbackRate = msg.payload.playbackRate;
+          } else if (msg.type === "WEBRTC_WATCH" && vid && (vid.captureStream || vid.mozCaptureStream)) {
+            const cap = vid.captureStream ? vid.captureStream() : vid.mozCaptureStream();
+            if (cap && cap.getVideoTracks().length > 0) {
+              if (extPeers.has(msg.fromId)) { try { extPeers.get(msg.fromId).close(); } catch (_) {} }
+              const pc = new RTCPeerConnection({ iceServers: [] });
+              extPeers.set(msg.fromId, pc);
+              cap.getTracks().forEach((t) => pc.addTrack(t, cap));
+              pc.onicecandidate = (e) => {
+                if (e.candidate) ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: "ext-video", targetDeviceId: msg.fromId, candidate: e.candidate }));
+              };
+              const offer = await pc.createOffer();
+              offer.sdp = offer.sdp.replace(/(m=video .*\r\n)/, "$1b=AS:8000\r\n");
+              await pc.setLocalDescription(offer);
+              pc.getSenders().forEach((s) => {
+                if (s.track && s.track.kind === "video") {
+                  try {
+                    const p = s.getParameters();
+                    if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+                    p.degradationPreference = "maintain-resolution";
+                    p.encodings[0].maxBitrate = 8000000;
+                    p.encodings[0].scaleResolutionDownBy = 1.0;
+                    s.setParameters(p).catch(() => {});
+                  } catch (_) {}
+                }
+              });
+              ws.send(JSON.stringify({ type: "WEBRTC_OFFER", fromId: "ext-video", targetDeviceId: msg.fromId, sdp: pc.localDescription }));
             }
+          } else if (msg.type === "WEBRTC_ANSWER" && extPeers.has(msg.fromId)) {
+            await extPeers.get(msg.fromId).setRemoteDescription(new RTCSessionDescription(msg.sdp));
+          } else if (msg.type === "WEBRTC_ICE" && extPeers.has(msg.fromId) && msg.candidate) {
+            try { await extPeers.get(msg.fromId).addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (_) {}
           }
         } catch (_) {}
       });
-      ws.addEventListener("close", () => {
-        setTimeout(connectBridgeWs, 5000);
-      });
+      ws.addEventListener("close", () => setTimeout(connectBridgeWs, 5000));
     } catch (_) {}
   }
   connectBridgeWs();

@@ -690,6 +690,7 @@
           params.degradationPreference = "maintain-resolution";
           params.encodings[0].maxBitrate = 8000000;
           params.encodings[0].maxFramerate = 30;
+          params.encodings[0].scaleResolutionDownBy = 1.0;
         } else if (sender.track.kind === "audio") {
           params.encodings[0].maxBitrate = 192000;
         }

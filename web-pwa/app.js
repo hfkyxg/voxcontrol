@@ -27,6 +27,7 @@
     bypassBtn: document.getElementById("bypassBtn"),
     presetBtns: document.querySelectorAll(".preset-btn"),
     demoBtn: document.getElementById("demoBtn"),
+    watchLiveBtn: document.getElementById("watchLiveBtn"),
     captureTabBtn: document.getElementById("captureTabBtn"),
     localFileInput: document.getElementById("localFileInput"),
     videoContainer: document.getElementById("videoContainer"),
@@ -220,10 +221,12 @@
     limiter.release.value = 0.05;
 
     const masterGainNode = ctx.createGain();
+    const streamDest = ctx.createMediaStreamDestination();
 
     // Dry
     input.connect(dryGain);
     dryGain.connect(ctx.destination);
+    dryGain.connect(streamDest);
 
     // Split
     input.connect(splitter);
@@ -272,6 +275,7 @@
     limiter.connect(masterGainNode);
     masterGainNode.connect(wetGain);
     wetGain.connect(ctx.destination);
+    wetGain.connect(streamDest);
 
     return {
       input,
@@ -283,7 +287,8 @@
       sfxHighGain,
       musicGainNode,
       compressor,
-      masterGainNode
+      masterGainNode,
+      streamDest
     };
   }
 
@@ -379,6 +384,91 @@
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+
+  // WebRTC LAN Broadcaster & Viewer (Zero-Install Live Streaming to Phone/TV)
+  const rtcPeers = new Map();
+
+  function getBroadcastStream() {
+    if (!dsp || !dsp.streamDest) return null;
+    const outStream = new MediaStream();
+    dsp.streamDest.stream.getAudioTracks().forEach((t) => outStream.addTrack(t));
+    if (activeStream) {
+      activeStream.getVideoTracks().forEach((t) => outStream.addTrack(t));
+    } else if (els.localVideo && els.localVideo.src && typeof els.localVideo.captureStream === "function") {
+      try {
+        els.localVideo.captureStream().getVideoTracks().forEach((t) => outStream.addTrack(t));
+      } catch (_) {}
+    }
+    return outStream.getTracks().length > 0 ? outStream : null;
+  }
+
+  async function handleWebRtcWatch(viewerId) {
+    const stream = getBroadcastStream();
+    if (!stream || !ws || ws.readyState !== WebSocket.OPEN) return;
+    if (rtcPeers.has(viewerId)) {
+      try { rtcPeers.get(viewerId).close(); } catch (_) {}
+    }
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    rtcPeers.set(viewerId, pc);
+    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    pc.onicecandidate = (e) => {
+      if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: deviceIdentity.id, targetDeviceId: viewerId, candidate: e.candidate }));
+      }
+    };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    ws.send(JSON.stringify({ type: "WEBRTC_OFFER", fromId: deviceIdentity.id, targetDeviceId: viewerId, sdp: pc.localDescription }));
+  }
+
+  async function handleWebRtcOffer(broadcasterId, sdp) {
+    if (rtcPeers.has(broadcasterId)) {
+      try { rtcPeers.get(broadcasterId).close(); } catch (_) {}
+    }
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    rtcPeers.set(broadcasterId, pc);
+    pc.ontrack = (e) => {
+      if (e.streams && e.streams[0]) {
+        els.localVideo.srcObject = e.streams[0];
+        els.localVideo.muted = false;
+        els.localVideo.controls = true;
+        els.videoContainer.classList.remove("hidden");
+        els.localVideo.play().catch(() => {});
+        els.activeSourceBadge.textContent = "Assistindo Ao Vivo (Wi-Fi)";
+      }
+    };
+    pc.onicecandidate = (e) => {
+      if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: deviceIdentity.id, targetDeviceId: broadcasterId, candidate: e.candidate }));
+      }
+    };
+    await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    ws.send(JSON.stringify({ type: "WEBRTC_ANSWER", fromId: deviceIdentity.id, targetDeviceId: broadcasterId, sdp: pc.localDescription }));
+  }
+
+  async function handleWebRtcAnswer(peerId, sdp) {
+    const pc = rtcPeers.get(peerId);
+    if (pc) await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+  }
+
+  async function handleWebRtcIce(peerId, candidate) {
+    const pc = rtcPeers.get(peerId);
+    if (pc && candidate) {
+      try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch (_) {}
+    }
+  }
+
+  if (els.watchLiveBtn) {
+    els.watchLiveBtn.addEventListener("click", () => {
+      ensureAudioContext();
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "WEBRTC_WATCH", fromId: deviceIdentity.id, targetDeviceId }));
+        showToast("Solicitando transmissão ao vivo...");
+      }
+    });
   }
 
   // Keyboard shortcuts (1-4 presets, B = Bypass, F = Fullscreen)
@@ -926,6 +1016,14 @@
           }
         } else if (msg.type === "MEDIA_CONTROL") {
           applyLocalMediaControl(msg.action, msg.value);
+        } else if (msg.type === "WEBRTC_WATCH" && msg.fromId !== deviceIdentity.id) {
+          handleWebRtcWatch(msg.fromId);
+        } else if (msg.type === "WEBRTC_OFFER" && msg.fromId !== deviceIdentity.id) {
+          handleWebRtcOffer(msg.fromId, msg.sdp);
+        } else if (msg.type === "WEBRTC_ANSWER" && msg.fromId !== deviceIdentity.id) {
+          handleWebRtcAnswer(msg.fromId, msg.sdp);
+        } else if (msg.type === "WEBRTC_ICE" && msg.fromId !== deviceIdentity.id) {
+          handleWebRtcIce(msg.fromId, msg.candidate);
         } else if (msg.type === "DEVICES_LIST" && Array.isArray(msg.devices)) {
           renderDevicesList(msg.devices);
         } else if (msg.type === "CONNECT_REQUEST") {
@@ -959,6 +1057,91 @@
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+
+  // WebRTC LAN Broadcaster & Viewer (Zero-Install Live Streaming to Phone/TV)
+  const rtcPeers = new Map();
+
+  function getBroadcastStream() {
+    if (!dsp || !dsp.streamDest) return null;
+    const outStream = new MediaStream();
+    dsp.streamDest.stream.getAudioTracks().forEach((t) => outStream.addTrack(t));
+    if (activeStream) {
+      activeStream.getVideoTracks().forEach((t) => outStream.addTrack(t));
+    } else if (els.localVideo && els.localVideo.src && typeof els.localVideo.captureStream === "function") {
+      try {
+        els.localVideo.captureStream().getVideoTracks().forEach((t) => outStream.addTrack(t));
+      } catch (_) {}
+    }
+    return outStream.getTracks().length > 0 ? outStream : null;
+  }
+
+  async function handleWebRtcWatch(viewerId) {
+    const stream = getBroadcastStream();
+    if (!stream || !ws || ws.readyState !== WebSocket.OPEN) return;
+    if (rtcPeers.has(viewerId)) {
+      try { rtcPeers.get(viewerId).close(); } catch (_) {}
+    }
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    rtcPeers.set(viewerId, pc);
+    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    pc.onicecandidate = (e) => {
+      if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: deviceIdentity.id, targetDeviceId: viewerId, candidate: e.candidate }));
+      }
+    };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    ws.send(JSON.stringify({ type: "WEBRTC_OFFER", fromId: deviceIdentity.id, targetDeviceId: viewerId, sdp: pc.localDescription }));
+  }
+
+  async function handleWebRtcOffer(broadcasterId, sdp) {
+    if (rtcPeers.has(broadcasterId)) {
+      try { rtcPeers.get(broadcasterId).close(); } catch (_) {}
+    }
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    rtcPeers.set(broadcasterId, pc);
+    pc.ontrack = (e) => {
+      if (e.streams && e.streams[0]) {
+        els.localVideo.srcObject = e.streams[0];
+        els.localVideo.muted = false;
+        els.localVideo.controls = true;
+        els.videoContainer.classList.remove("hidden");
+        els.localVideo.play().catch(() => {});
+        els.activeSourceBadge.textContent = "Assistindo Ao Vivo (Wi-Fi)";
+      }
+    };
+    pc.onicecandidate = (e) => {
+      if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: deviceIdentity.id, targetDeviceId: broadcasterId, candidate: e.candidate }));
+      }
+    };
+    await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    ws.send(JSON.stringify({ type: "WEBRTC_ANSWER", fromId: deviceIdentity.id, targetDeviceId: broadcasterId, sdp: pc.localDescription }));
+  }
+
+  async function handleWebRtcAnswer(peerId, sdp) {
+    const pc = rtcPeers.get(peerId);
+    if (pc) await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+  }
+
+  async function handleWebRtcIce(peerId, candidate) {
+    const pc = rtcPeers.get(peerId);
+    if (pc && candidate) {
+      try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch (_) {}
+    }
+  }
+
+  if (els.watchLiveBtn) {
+    els.watchLiveBtn.addEventListener("click", () => {
+      ensureAudioContext();
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "WEBRTC_WATCH", fromId: deviceIdentity.id, targetDeviceId }));
+        showToast("Solicitando transmissão ao vivo...");
+      }
+    });
   }
 
   // Keyboard shortcuts (1-4 presets, B = Bypass, F = Fullscreen)

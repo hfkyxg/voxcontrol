@@ -349,6 +349,16 @@ function handleWsUpgrade(req, socket) {
             }
             sock.write(frame);
           }
+        } else if (["WEBRTC_WATCH", "WEBRTC_OFFER", "WEBRTC_ANSWER", "WEBRTC_ICE"].includes(msg.type)) {
+          const frame = encodeWsText(text);
+          for (const sock of wsClients) {
+            if (sock === socket || sock.destroyed) continue;
+            if (msg.targetDeviceId && msg.targetDeviceId !== "all") {
+              const info = deviceRegistry.get(sock);
+              if (!info || info.id !== msg.targetDeviceId) continue;
+            }
+            sock.write(frame);
+          }
         } else if (msg.type === "CONNECT_REQUEST" && msg.targetDeviceId) {
           const frame = encodeWsText(JSON.stringify({
             type: "CONNECT_REQUEST",

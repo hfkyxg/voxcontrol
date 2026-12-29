@@ -1,29 +1,35 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "voxcontrol_params_v1";
+  const STORAGE_KEY = "voxcontrol_studio_v2";
 
   const PRESETS = {
-    default: { voiceGain: 1.0, musicGain: 1.0, clarityDb: 0, compressorRatio: 1, masterGain: 1.0, bypass: false },
-    voice: { voiceGain: 1.45, musicGain: 0.45, clarityDb: 6, compressorRatio: 4, masterGain: 1.0, bypass: false },
-    night: { voiceGain: 1.25, musicGain: 0.55, clarityDb: 4, compressorRatio: 8, masterGain: 0.95, bypass: false },
-    cinema: { voiceGain: 1.15, musicGain: 1.25, clarityDb: 3, compressorRatio: 2.5, masterGain: 1.0, bypass: false },
-    podcast: { voiceGain: 1.5, musicGain: 0.2, clarityDb: 7.5, compressorRatio: 6, masterGain: 1.0, bypass: false }
+    default: { voiceGain: 1.0, musicGain: 1.0, bassDb: 0, clarityDb: 0, trebleDb: 0, compressorRatio: 1, pan: 0, masterGain: 1.0, bypass: false },
+    voice: { voiceGain: 1.5, musicGain: 0.4, bassDb: -2, clarityDb: 6, trebleDb: 2, compressorRatio: 4, pan: 0, masterGain: 1.0, bypass: false },
+    night: { voiceGain: 1.3, musicGain: 0.5, bassDb: -4, clarityDb: 4, trebleDb: 1, compressorRatio: 8, pan: 0, masterGain: 0.95, bypass: false },
+    cinema: { voiceGain: 1.15, musicGain: 1.25, bassDb: 4, clarityDb: 3, trebleDb: 2, compressorRatio: 2.5, pan: 0, masterGain: 1.0, bypass: false },
+    sports: { voiceGain: 1.4, musicGain: 0.7, bassDb: 1, clarityDb: 5, trebleDb: 3, compressorRatio: 3, pan: 0, masterGain: 1.0, bypass: false },
+    podcast: { voiceGain: 1.55, musicGain: 0.15, bassDb: -3, clarityDb: 7.5, trebleDb: 2, compressorRatio: 6, pan: 0, masterGain: 1.0, bypass: false }
   };
 
   let state = loadState();
 
-  // DOM elements
   const els = {
     voiceGain: document.getElementById("voiceGain"),
     musicGain: document.getElementById("musicGain"),
+    bassDb: document.getElementById("bassDb"),
     clarityDb: document.getElementById("clarityDb"),
+    trebleDb: document.getElementById("trebleDb"),
     compressorRatio: document.getElementById("compressorRatio"),
+    pan: document.getElementById("pan"),
     masterGain: document.getElementById("masterGain"),
     voiceGainOut: document.getElementById("voiceGainOut"),
     musicGainOut: document.getElementById("musicGainOut"),
+    bassDbOut: document.getElementById("bassDbOut"),
     clarityDbOut: document.getElementById("clarityDbOut"),
+    trebleDbOut: document.getElementById("trebleDbOut"),
     compressorRatioOut: document.getElementById("compressorRatioOut"),
+    panOut: document.getElementById("panOut"),
     masterGainOut: document.getElementById("masterGainOut"),
     muteSfxBtn: document.getElementById("muteSfxBtn"),
     restoreMixBtn: document.getElementById("restoreMixBtn"),
@@ -40,11 +46,16 @@
     localVideo: document.getElementById("localVideo"),
     wsStatus: document.getElementById("wsStatus"),
     wsUrlText: document.getElementById("wsUrlText"),
+    lanUrlText: document.getElementById("lanUrlText"),
+    copyLanBtn: document.getElementById("copyLanBtn"),
+    qrImg: document.getElementById("qrImg"),
+    clientsBadge: document.getElementById("clientsBadge"),
     reconnectWsBtn: document.getElementById("reconnectWsBtn"),
+    vuMid: document.getElementById("vuMid"),
+    vuSide: document.getElementById("vuSide"),
     canvas: document.getElementById("audioCanvas")
   };
 
-  // Web Audio DSP Graph
   let audioCtx = null;
   let dsp = null;
   let currentSourceNode = null;
@@ -52,6 +63,8 @@
   let demoInterval = null;
   let demoRunning = false;
   let ws = null;
+  let wsReconnectDelay = 2000;
+  let wsReconnectTimer = null;
 
   function loadState() {
     try {
@@ -74,7 +87,7 @@
   function updateLatencyBadge() {
     if (!audioCtx || !els.latencyBadge) return;
     const totalMs = Math.round(((audioCtx.baseLatency || 0.005) + (audioCtx.outputLatency || 0.005)) * 1000);
-    els.latencyBadge.textContent = `⚡ Latência DSP: ~${Math.max(4, totalMs)} ms`;
+    els.latencyBadge.textContent = `⚡ Latência: ~${Math.max(4, totalMs)} ms`;
   }
 
   function ensureAudioContext() {
@@ -91,7 +104,6 @@
     return audioCtx;
   }
 
-  // Safari Audio Unlock on first user gesture
   ["touchstart", "click"].forEach((evt) => {
     window.addEventListener(
       evt,
@@ -104,6 +116,8 @@
     );
   });
 
+  // Zero-doubling phase-aligned DSP graph:
+  // Pure linear Mid-Side -> Stereo Recombination -> 3-Band EQ -> Pan -> Compressor -> Limiter -> Master
   function buildDspGraph(ctx) {
     const input = ctx.createGain();
     const dryGain = ctx.createGain();
@@ -112,45 +126,47 @@
     const splitter = ctx.createChannelSplitter(2);
     const merger = ctx.createChannelMerger(2);
 
-    // Mid = (L + R) * 0.5
     const midL = ctx.createGain();
     const midR = ctx.createGain();
     midL.gain.value = 0.5;
     midR.gain.value = 0.5;
     const midSum = ctx.createGain();
 
-    // Side = (L - R) * 0.5
     const sideL = ctx.createGain();
     const sideR = ctx.createGain();
     sideL.gain.value = 0.5;
     sideR.gain.value = -0.5;
     const sideSum = ctx.createGain();
 
-    // Voice (Mid) processing: High-pass 80Hz -> Clarity Peaking 3kHz -> Voice Gain
-    const highpass = ctx.createBiquadFilter();
-    highpass.type = "highpass";
-    highpass.frequency.value = 80;
-
-    const clarityFilter = ctx.createBiquadFilter();
-    clarityFilter.type = "peaking";
-    clarityFilter.frequency.value = 3000;
-    clarityFilter.Q.value = 1.2;
-
     const voiceGainNode = ctx.createGain();
     const musicGainNode = ctx.createGain();
 
-    // Reconstruct L = Mid + Side, R = Mid - Side
     const outL = ctx.createGain();
     const outR = ctx.createGain();
     const sideInvert = ctx.createGain();
     sideInvert.gain.value = -1;
+
+    // 3-Band Studio EQ (applied post-recombination to avoid phase comb-filtering / doubling)
+    const bassFilter = ctx.createBiquadFilter();
+    bassFilter.type = "lowshelf";
+    bassFilter.frequency.value = 100;
+
+    const clarityFilter = ctx.createBiquadFilter();
+    clarityFilter.type = "peaking";
+    clarityFilter.frequency.value = 2800;
+    clarityFilter.Q.value = 1.1;
+
+    const trebleFilter = ctx.createBiquadFilter();
+    trebleFilter.type = "highshelf";
+    trebleFilter.frequency.value = 8000;
+
+    const panner = ctx.createStereoPanner();
 
     const compressor = ctx.createDynamicsCompressor();
     compressor.knee.value = 18;
     compressor.attack.value = 0.005;
     compressor.release.value = 0.15;
 
-    // Safety Limiter to prevent clipping/distortion at high voice boosts
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -1;
     limiter.knee.value = 0;
@@ -165,10 +181,11 @@
     analyserMid.fftSize = 256;
     analyserSide.fftSize = 256;
 
-    // Routing
+    // Dry path (Bypass)
     input.connect(dryGain);
     dryGain.connect(ctx.destination);
 
+    // Wet path: Linear Mid-Side
     input.connect(splitter);
     splitter.connect(midL, 0);
     splitter.connect(midR, 1);
@@ -180,19 +197,16 @@
     sideL.connect(sideSum);
     sideR.connect(sideSum);
 
-    midSum.connect(highpass);
-    highpass.connect(clarityFilter);
-    clarityFilter.connect(voiceGainNode);
+    midSum.connect(voiceGainNode);
     voiceGainNode.connect(analyserMid);
 
     sideSum.connect(musicGainNode);
     musicGainNode.connect(analyserSide);
 
-    // L = Mid + Side
+    // Reconstruct L = Mid + Side, R = Mid - Side
     voiceGainNode.connect(outL);
     musicGainNode.connect(outL);
 
-    // R = Mid - Side
     voiceGainNode.connect(outR);
     musicGainNode.connect(sideInvert);
     sideInvert.connect(outR);
@@ -200,7 +214,11 @@
     outL.connect(merger, 0, 0);
     outR.connect(merger, 0, 1);
 
-    merger.connect(compressor);
+    merger.connect(bassFilter);
+    bassFilter.connect(clarityFilter);
+    clarityFilter.connect(trebleFilter);
+    trebleFilter.connect(panner);
+    panner.connect(compressor);
     compressor.connect(limiter);
     limiter.connect(masterGainNode);
     masterGainNode.connect(wetGain);
@@ -210,9 +228,12 @@
       input,
       dryGain,
       wetGain,
-      clarityFilter,
       voiceGainNode,
       musicGainNode,
+      bassFilter,
+      clarityFilter,
+      trebleFilter,
+      panner,
       compressor,
       masterGainNode,
       analyserMid,
@@ -223,11 +244,14 @@
   function applyDspParams() {
     if (!audioCtx || !dsp) return;
     const now = audioCtx.currentTime;
-    const tc = 0.02;
+    const tc = 0.015;
 
     dsp.voiceGainNode.gain.setTargetAtTime(state.voiceGain, now, tc);
     dsp.musicGainNode.gain.setTargetAtTime(state.musicGain, now, tc);
-    dsp.clarityFilter.gain.setTargetAtTime(state.clarityDb, now, tc);
+    dsp.bassFilter.gain.setTargetAtTime(state.bassDb ?? 0, now, tc);
+    dsp.clarityFilter.gain.setTargetAtTime(state.clarityDb ?? 0, now, tc);
+    dsp.trebleFilter.gain.setTargetAtTime(state.trebleDb ?? 0, now, tc);
+    dsp.panner.pan.setTargetAtTime(state.pan ?? 0, now, tc);
 
     const ratio = Math.max(1, state.compressorRatio);
     dsp.compressor.ratio.setTargetAtTime(ratio, now, tc);
@@ -235,23 +259,38 @@
 
     dsp.masterGainNode.gain.setTargetAtTime(state.masterGain ?? 1.0, now, tc);
 
-    dsp.dryGain.gain.setTargetAtTime(state.bypass ? 1 : 0, now, tc);
-    dsp.wetGain.gain.setTargetAtTime(state.bypass ? 0 : 1, now, tc);
+    // Mutually exclusive bypass crossfade (never both audible)
+    dsp.dryGain.gain.setTargetAtTime(state.bypass ? 1 : 0, now, 0.01);
+    dsp.wetGain.gain.setTargetAtTime(state.bypass ? 0 : 1, now, 0.01);
+  }
+
+  function formatDb(val) {
+    return `${val > 0 ? "+" : ""}${val} dB`;
+  }
+
+  function formatPan(val) {
+    if (Math.abs(val) < 0.04) return "Centro";
+    return val < 0 ? `Esq ${Math.round(Math.abs(val) * 100)}%` : `Dir ${Math.round(val * 100)}%`;
   }
 
   function updateUI() {
     els.voiceGain.value = state.voiceGain;
     els.musicGain.value = state.musicGain;
-    els.clarityDb.value = state.clarityDb;
+    els.bassDb.value = state.bassDb ?? 0;
+    els.clarityDb.value = state.clarityDb ?? 0;
+    els.trebleDb.value = state.trebleDb ?? 0;
     els.compressorRatio.value = state.compressorRatio;
-    if (els.masterGain) els.masterGain.value = state.masterGain ?? 1.0;
+    els.pan.value = state.pan ?? 0;
+    els.masterGain.value = state.masterGain ?? 1.0;
 
     els.voiceGainOut.textContent = `${Math.round(state.voiceGain * 100)}%`;
     els.musicGainOut.textContent = `${Math.round(state.musicGain * 100)}%`;
-    els.clarityDbOut.textContent = `${state.clarityDb > 0 ? "+" : ""}${state.clarityDb} dB`;
-    els.compressorRatioOut.textContent =
-      state.compressorRatio <= 1 ? "1:1 (Off)" : `${state.compressorRatio}:1`;
-    if (els.masterGainOut) els.masterGainOut.textContent = `${Math.round((state.masterGain ?? 1.0) * 100)}%`;
+    els.bassDbOut.textContent = formatDb(state.bassDb ?? 0);
+    els.clarityDbOut.textContent = formatDb(state.clarityDb ?? 0);
+    els.trebleDbOut.textContent = formatDb(state.trebleDb ?? 0);
+    els.compressorRatioOut.textContent = state.compressorRatio <= 1 ? "1:1 (Off)" : `${state.compressorRatio}:1`;
+    els.panOut.textContent = formatPan(state.pan ?? 0);
+    els.masterGainOut.textContent = `${Math.round((state.masterGain ?? 1.0) * 100)}%`;
 
     els.bypassBtn.setAttribute("aria-pressed", String(state.bypass));
     applyDspParams();
@@ -270,42 +309,32 @@
     if (broadcast) sendWsParams();
   }
 
-  // Slider & button bindings
-  els.voiceGain.addEventListener("input", (e) => {
-    clearActivePreset();
-    setState({ voiceGain: parseFloat(e.target.value) });
-  });
-  els.musicGain.addEventListener("input", (e) => {
-    clearActivePreset();
-    setState({ musicGain: parseFloat(e.target.value) });
-  });
-  els.clarityDb.addEventListener("input", (e) => {
-    clearActivePreset();
-    setState({ clarityDb: parseFloat(e.target.value) });
-  });
-  els.compressorRatio.addEventListener("input", (e) => {
-    clearActivePreset();
-    setState({ compressorRatio: parseFloat(e.target.value) });
-  });
-  if (els.masterGain) {
-    els.masterGain.addEventListener("input", (e) => {
+  function clearActivePreset() {
+    els.presetBtns.forEach((b) => b.classList.remove("active"));
+  }
+
+  function selectPreset(name) {
+    if (!PRESETS[name]) return;
+    els.presetBtns.forEach((b) => b.classList.toggle("active", b.dataset.preset === name));
+    setState({ ...PRESETS[name] });
+  }
+
+  // Slider bindings
+  [
+    ["voiceGain", "voiceGain"],
+    ["musicGain", "musicGain"],
+    ["bassDb", "bassDb"],
+    ["clarityDb", "clarityDb"],
+    ["trebleDb", "trebleDb"],
+    ["compressorRatio", "compressorRatio"],
+    ["pan", "pan"],
+    ["masterGain", "masterGain"]
+  ].forEach(([elKey, stateKey]) => {
+    els[elKey].addEventListener("input", (e) => {
       clearActivePreset();
-      setState({ masterGain: parseFloat(e.target.value) });
+      setState({ [stateKey]: parseFloat(e.target.value) });
     });
-  }
-  if (els.muteSfxBtn) {
-    els.muteSfxBtn.addEventListener("click", () => {
-      ensureAudioContext();
-      clearActivePreset();
-      setState({ musicGain: 0, voiceGain: Math.max(1.2, state.voiceGain) });
-    });
-  }
-  if (els.restoreMixBtn) {
-    els.restoreMixBtn.addEventListener("click", () => {
-      ensureAudioContext();
-      selectPreset("default");
-    });
-  }
+  });
 
   els.bypassBtn.addEventListener("click", () => {
     ensureAudioContext();
@@ -317,15 +346,16 @@
     selectPreset("default");
   });
 
-  function clearActivePreset() {
-    els.presetBtns.forEach((b) => b.classList.remove("active"));
-  }
+  els.muteSfxBtn.addEventListener("click", () => {
+    ensureAudioContext();
+    clearActivePreset();
+    setState({ musicGain: 0, voiceGain: Math.max(1.25, state.voiceGain) });
+  });
 
-  function selectPreset(name) {
-    if (!PRESETS[name]) return;
-    els.presetBtns.forEach((b) => b.classList.toggle("active", b.dataset.preset === name));
-    setState({ ...PRESETS[name] });
-  }
+  els.restoreMixBtn.addEventListener("click", () => {
+    ensureAudioContext();
+    selectPreset("default");
+  });
 
   els.presetBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -334,21 +364,20 @@
     });
   });
 
-  // Stop previous non-element source
   function stopDemo() {
     if (demoInterval) {
       clearInterval(demoInterval);
       demoInterval = null;
     }
     demoRunning = false;
-    els.demoBtn.textContent = "▶ Testar Cena Demo Interativa";
+    els.demoBtn.textContent = "▶ Testar Cena Demo";
   }
 
-  // Interactive Movie Scene Demo Synth (Center Voice + Wide Stereo Music/SFX)
   els.demoBtn.addEventListener("click", () => {
     const ctx = ensureAudioContext();
     if (demoRunning) {
       stopDemo();
+      setSourceStatus("⚪ Aguardando mídia");
       return;
     }
 
@@ -360,7 +389,6 @@
       if (!demoRunning) return;
       const now = ctx.currentTime;
 
-      // 1. Simulated Dialogue (Center-panned Mid, formant-filtered)
       const voiceOsc = ctx.createOscillator();
       const voiceFilter = ctx.createBiquadFilter();
       const voiceEnv = ctx.createGain();
@@ -380,7 +408,6 @@
       voiceOsc.start(now);
       voiceOsc.stop(now + 0.6);
 
-      // 2. Simulated Stereo SFX / Explosion / Music Pad (Wide Side: L=+1, R=-1)
       const sfxOsc = ctx.createOscillator();
       const sfxEnv = ctx.createGain();
       const panL = ctx.createGain();
@@ -396,7 +423,7 @@
       sfxEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
 
       panL.gain.value = 1;
-      panR.gain.value = -1; // Pure Side energy so Music/SFX slider isolates it cleanly
+      panR.gain.value = -1;
 
       sfxOsc.connect(sfxEnv);
       sfxEnv.connect(panL);
@@ -413,7 +440,6 @@
     demoInterval = setInterval(triggerScenePulse, 1100);
   });
 
-  // Capture Tab / Streaming Audio
   els.captureTabBtn.addEventListener("click", async () => {
     const ctx = ensureAudioContext();
     stopDemo();
@@ -424,9 +450,7 @@
       });
       if (stream.getAudioTracks().length === 0) {
         stream.getTracks().forEach((t) => t.stop());
-        if (els.sourceHint) {
-          els.sourceHint.textContent = "⚠️ Nenhum áudio detectado na aba. Marque 'Compartilhar áudio da guia' ao selecionar.";
-        }
+        els.sourceHint.textContent = "⚠️ Nenhum áudio detectado. Marque 'Compartilhar áudio da guia' ao selecionar.";
         return;
       }
       if (currentSourceNode) {
@@ -438,14 +462,11 @@
       stream.getAudioTracks()[0].addEventListener("ended", () => {
         setSourceStatus("⚪ Aguardando mídia");
       });
-    } catch (err) {
-      if (els.sourceHint) {
-        els.sourceHint.textContent = "⚠️ Captura cancelada ou não suportada neste navegador.";
-      }
+    } catch (_) {
+      els.sourceHint.textContent = "⚠️ Captura cancelada ou não suportada neste navegador.";
     }
   });
 
-  // Local Video / Audio File
   els.localFileInput.addEventListener("change", (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -464,10 +485,32 @@
     els.localVideo.play().catch(() => {});
   });
 
-  let wsReconnectDelay = 2000;
-  let wsReconnectTimer = null;
+  // Network & QR Code pairing
+  async function loadNetworkInfo() {
+    try {
+      const res = await fetch("/api/network");
+      if (!res.ok) return;
+      const info = await res.json();
+      if (els.lanUrlText) els.lanUrlText.textContent = info.lanUrl;
+      if (els.qrImg) {
+        els.qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(info.lanUrl)}`;
+      }
+      if (els.clientsBadge && typeof info.clients === "number") {
+        els.clientsBadge.textContent = `${info.clients} dispositivo(s)`;
+      }
+    } catch (_) {}
+  }
 
-  // WebSocket Client for Remote Receiver Sync
+  if (els.copyLanBtn) {
+    els.copyLanBtn.addEventListener("click", () => {
+      const text = els.lanUrlText.textContent;
+      navigator.clipboard?.writeText(text).then(() => {
+        els.copyLanBtn.textContent = "Copiado!";
+        setTimeout(() => { els.copyLanBtn.textContent = "Copiar"; }, 1500);
+      }).catch(() => {});
+    });
+  }
+
   function connectWebSocket() {
     if (wsReconnectTimer) {
       clearTimeout(wsReconnectTimer);
@@ -493,8 +536,11 @@
     ws.addEventListener("message", (event) => {
       try {
         const msg = JSON.parse(event.data);
-        if (msg.type === "STATE_SYNC" && msg.payload) {
-          setState(msg.payload, false);
+        if (msg.type === "STATE_SYNC") {
+          if (msg.clients && els.clientsBadge) {
+            els.clientsBadge.textContent = `${msg.clients} dispositivo(s)`;
+          }
+          if (msg.payload) setState(msg.payload, false);
         }
       } catch (_) {}
     });
@@ -510,7 +556,6 @@
 
   els.reconnectWsBtn.addEventListener("click", connectWebSocket);
 
-  // Canvas Visualizer
   function startVisualizer() {
     const ctx2d = els.canvas.getContext("2d");
     const midData = new Uint8Array(dsp.analyserMid.frequencyBinCount);
@@ -521,11 +566,22 @@
       dsp.analyserMid.getByteFrequencyData(midData);
       dsp.analyserSide.getByteFrequencyData(sideData);
 
+      let midSum = 0;
+      let sideSum = 0;
+      for (let i = 0; i < midData.length; i++) {
+        midSum += midData[i];
+        sideSum += sideData[i];
+      }
+      const midPct = Math.min(100, Math.round((midSum / (midData.length * 140)) * 100));
+      const sidePct = Math.min(100, Math.round((sideSum / (sideData.length * 140)) * 100));
+      if (els.vuMid) els.vuMid.style.width = `${midPct}%`;
+      if (els.vuSide) els.vuSide.style.width = `${sidePct}%`;
+
       const w = els.canvas.width;
       const h = els.canvas.height;
       ctx2d.clearRect(0, 0, w, h);
 
-      const bars = 32;
+      const bars = 36;
       const step = Math.floor(midData.length / bars);
       const barW = w / bars;
 
@@ -533,13 +589,13 @@
         const mVal = midData[i * step] / 255;
         const sVal = sideData[i * step] / 255;
 
-        const mH = mVal * (h - 16);
-        const sH = sVal * (h - 16);
+        const mH = mVal * (h - 14);
+        const sH = sVal * (h - 14);
 
-        ctx2d.fillStyle = "rgba(168, 85, 247, 0.55)";
+        ctx2d.fillStyle = "rgba(168, 85, 247, 0.52)";
         ctx2d.fillRect(i * barW + 2, h - sH, barW - 4, sH);
 
-        ctx2d.fillStyle = "rgba(56, 189, 248, 0.85)";
+        ctx2d.fillStyle = "rgba(34, 211, 238, 0.88)";
         ctx2d.fillRect(i * barW + 4, h - mH, Math.max(2, barW - 8), mH);
       }
     }
@@ -547,5 +603,6 @@
   }
 
   updateUI();
+  loadNetworkInfo();
   connectWebSocket();
 })();

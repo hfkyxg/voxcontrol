@@ -22,8 +22,11 @@ const MIME_TYPES = {
 let currentState = {
   voiceGain: 1.0,
   musicGain: 1.0,
+  bassDb: 0,
   clarityDb: 0,
+  trebleDb: 0,
   compressorRatio: 1,
+  pan: 0,
   masterGain: 1.0,
   bypass: false
 };
@@ -36,6 +39,7 @@ function buildStateSync() {
     device: "VoxControl Receiver (Node)",
     channels: 2,
     sampleRate: 48000,
+    clients: wsClients.size,
     payload: currentState
   });
 }
@@ -128,7 +132,19 @@ const httpServer = http.createServer((req, res) => {
 
   if (urlPath === "/api/health") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ status: "ok", device: "VoxControl Receiver (Node)", state: currentState }));
+    res.end(JSON.stringify({ status: "ok", device: "VoxControl Receiver (Node)", clients: wsClients.size, state: currentState }));
+    return;
+  }
+
+  if (urlPath === "/api/network") {
+    const lanIp = getLanIp();
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({
+      lanIp,
+      lanUrl: `http://${lanIp}:${HTTP_PORT}`,
+      wsUrl: `ws://${lanIp}:${WS_PORT}`,
+      clients: wsClients.size
+    }));
     return;
   }
 
@@ -177,7 +193,7 @@ wsServer.on("upgrade", (req, socket) => {
   );
 
   wsClients.add(socket);
-  socket.write(encodeWsText(buildStateSync()));
+  broadcastState();
 
   let rxBuffer = Buffer.alloc(0);
   socket.on("data", (chunk) => {
@@ -202,7 +218,10 @@ wsServer.on("upgrade", (req, socket) => {
     }
   });
 
-  socket.on("close", () => wsClients.delete(socket));
+  socket.on("close", () => {
+    wsClients.delete(socket);
+    broadcastState();
+  });
   socket.on("error", () => wsClients.delete(socket));
 });
 

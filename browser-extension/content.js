@@ -88,10 +88,7 @@
     sideL.connect(sideSum);
     sideR.connect(sideSum);
 
-    midSum.connect(highpass);
-    highpass.connect(clarityFilter);
-    clarityFilter.connect(voiceGainNode);
-
+    midSum.connect(voiceGainNode);
     sideSum.connect(musicGainNode);
 
     voiceGainNode.connect(outL);
@@ -103,7 +100,8 @@
 
     outL.connect(merger, 0, 0);
     outR.connect(merger, 0, 1);
-    merger.connect(compressor);
+    merger.connect(clarityFilter);
+    clarityFilter.connect(compressor);
     compressor.connect(limiter);
     limiter.connect(masterGainNode);
     masterGainNode.connect(wetGain);

@@ -3,54 +3,59 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0f19" />
+  <meta name="theme-color" content="#070a12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>VoxControl — Controle Universal de Áudio</title>
+  <title>VoxControl Studio — Controle Universal de Áudio</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <div class="ambient-glow" aria-hidden="true"></div>
+
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">
-          <span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
         </div>
         <div>
-          <h1>VoxControl</h1>
-          <p class="subtitle">Mixer Inteligente de Diálogos &amp; Efeitos</p>
+          <h1>VoxControl <span class="badge-pro">STUDIO</span></h1>
+          <p class="subtitle">Controle Universal de Diálogos, Efeitos &amp; Equalização</p>
         </div>
       </div>
 
       <div class="header-actions">
-        <span id="wsStatus" class="status-badge status-offline" title="Status do receptor remoto">
+        <span id="wsStatus" class="status-badge status-offline" title="Status da rede">
           <i class="dot"></i> Local DSP
         </span>
         <button id="bypassBtn" class="btn-bypass" type="button" aria-pressed="false">
-          <span class="bypass-label">Bypass (A/B)</span>
+          Bypass (A/B)
         </button>
       </div>
     </header>
 
     <main class="main-grid">
-      <!-- Presets Rápidos -->
-      <section class="card presets-card" aria-label="Perfis Rápidos">
+      <!-- 1. Perfis Inteligentes -->
+      <section class="card presets-card" aria-label="Perfis Inteligentes">
         <div class="card-header">
-          <h2>Perfis Rápidos (1 Toque)</h2>
+          <h2>⚡ Perfis Inteligentes (1 Toque)</h2>
           <button id="resetBtn" class="btn-link" type="button">Restaurar Padrão</button>
         </div>
-        <div class="presets-row" role="group" aria-label="Selecionar perfil de áudio">
-          <button class="preset-btn active" data-preset="default" type="button">Padrão</button>
-          <button class="preset-btn" data-preset="voice" type="button">Priorizar Voz</button>
-          <button class="preset-btn" data-preset="night" type="button">Modo Noturno</button>
-          <button class="preset-btn" data-preset="cinema" type="button">Cinema / Ação</button>
-          <button class="preset-btn" data-preset="podcast" type="button">Podcast / Fala</button>
+        <div class="presets-row" role="group" aria-label="Selecionar perfil">
+          <button class="preset-btn active" data-preset="default" type="button">Equilibrado</button>
+          <button class="preset-btn" data-preset="voice" type="button">🗣️ Priorizar Voz</button>
+          <button class="preset-btn" data-preset="night" type="button">🌙 Modo Noturno</button>
+          <button class="preset-btn" data-preset="cinema" type="button">🎬 Cinema / Ação</button>
+          <button class="preset-btn" data-preset="sports" type="button">⚽ Esportes</button>
+          <button class="preset-btn" data-preset="podcast" type="button">🎙️ Podcast</button>
         </div>
       </section>
 
-      <!-- Controles Principais -->
-      <section class="card controls-card" aria-label="Controles de Áudio">
+      <!-- 2. Separação Voz & Efeitos + EQ + Dinâmica -->
+      <section class="card controls-card" aria-label="Mixer de Estúdio">
+        <div class="section-label">Separação de Voz &amp; Efeitos (Zero Duplicação)</div>
+
         <div class="control-group">
           <div class="control-head">
             <label for="voiceGain">
@@ -79,111 +84,160 @@
           <input id="musicGain" type="range" min="0" max="2" step="0.05" value="1" />
         </div>
 
-        <div class="control-group">
-          <div class="control-head">
-            <label for="clarityDb">
-              <span class="icon">✨</span>
-              <span>
-                <strong>Clareza Vocal</strong>
-                <small>Realce de Presença (3 kHz)</small>
-              </span>
-            </label>
-            <output id="clarityDbOut" for="clarityDb">0 dB</output>
-          </div>
-          <input id="clarityDb" type="range" min="-6" max="12" step="0.5" value="0" />
+        <div class="quick-actions-row">
+          <button id="muteSfxBtn" class="btn-secondary" type="button">🔇 Só Voz (Mutar SFX)</button>
+          <button id="restoreMixBtn" class="btn-secondary" type="button">🔄 Restaurar Mix</button>
         </div>
+
+        <div class="divider"></div>
+        <div class="section-label">Equalizador de Estúdio (3 Bandas)</div>
+
+        <div class="eq-grid">
+          <div class="control-group">
+            <div class="control-head">
+              <label for="bassDb">
+                <span class="icon">💥</span>
+                <span><strong>Graves</strong><small>100 Hz</small></span>
+              </label>
+              <output id="bassDbOut" for="bassDb">0 dB</output>
+            </div>
+            <input id="bassDb" type="range" min="-12" max="12" step="0.5" value="0" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-head">
+              <label for="clarityDb">
+                <span class="icon">✨</span>
+                <span><strong>Clareza</strong><small>2.8 kHz</small></span>
+              </label>
+              <output id="clarityDbOut" for="clarityDb">0 dB</output>
+            </div>
+            <input id="clarityDb" type="range" min="-6" max="12" step="0.5" value="0" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-head">
+              <label for="trebleDb">
+                <span class="icon">🔔</span>
+                <span><strong>Agudos</strong><small>8 kHz</small></span>
+              </label>
+              <output id="trebleDbOut" for="trebleDb">0 dB</output>
+            </div>
+            <input id="trebleDb" type="range" min="-12" max="12" step="0.5" value="0" />
+          </div>
+        </div>
+
+        <div class="divider"></div>
+        <div class="section-label">Dinâmica, Balanço &amp; Saída</div>
 
         <div class="control-group">
           <div class="control-head">
             <label for="compressorRatio">
               <span class="icon">🌙</span>
-              <span>
-                <strong>Compressão Dinâmica</strong>
-                <small>Evita explosões altas</small>
-              </span>
+              <span><strong>Compressão (Modo Noturno)</strong><small>Nivela picos e explosões</small></span>
             </label>
             <output id="compressorRatioOut" for="compressorRatio">1:1 (Off)</output>
           </div>
           <input id="compressorRatio" type="range" min="1" max="12" step="0.5" value="1" />
         </div>
 
-        <div class="control-group">
-          <div class="control-head">
-            <label for="masterGain">
-              <span class="icon">🔊</span>
-              <span>
-                <strong>Volume Geral (Master)</strong>
-                <small>Saída final com limitador anti-distorção</small>
-              </span>
+        <div class="eq-grid two-col">
+          <div class="control-group">
+            <div class="control-head">
+              <label for="pan">
+                <span class="icon">🎧</span>
+                <span><strong>Balanço</strong><small>Esq / Dir</small></span>
+              </label>
+              <output id="panOut" for="pan">Centro</output>
+            </div>
+            <input id="pan" type="range" min="-1" max="1" step="0.05" value="0" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-head">
+              <label for="masterGain">
+                <span class="icon">🔊</span>
+                <span><strong>Volume Geral</strong><small>Com Limitador</small></span>
+              </label>
+              <output id="masterGainOut" for="masterGain">100%</output>
+            </div>
+            <input id="masterGain" type="range" min="0" max="1.5" step="0.05" value="1" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Coluna Direita: Visualizador + Fonte de Mídia + Pareamento TV/Celular -->
+      <div class="right-column">
+        <section class="card visualizer-card" aria-label="Monitoramento em Tempo Real">
+          <div class="card-header">
+            <h2>📊 Energia em Tempo Real</h2>
+            <div class="legend">
+              <span class="legend-voice">● Voz</span>
+              <span class="legend-sfx">● Efeitos</span>
+            </div>
+          </div>
+
+          <div class="media-status-strip">
+            <span id="activeSourceBadge" class="media-pill">⚪ Aguardando mídia</span>
+            <span id="latencyBadge" class="media-pill">⚡ Latência: -- ms</span>
+          </div>
+
+          <div class="vu-meters">
+            <div class="vu-row">
+              <span>Voz (Mid)</span>
+              <div class="vu-track"><div id="vuMid" class="vu-fill vu-mid"></div></div>
+            </div>
+            <div class="vu-row">
+              <span>Efeitos (Side)</span>
+              <div class="vu-track"><div id="vuSide" class="vu-fill vu-side"></div></div>
+            </div>
+          </div>
+
+          <canvas id="audioCanvas" width="600" height="140"></canvas>
+        </section>
+
+        <section class="card source-card" aria-label="Conectar Mídia">
+          <div class="card-header">
+            <h2>🎬 Conectar Mídia / Streaming</h2>
+          </div>
+          <div class="source-actions">
+            <button id="demoBtn" class="btn-primary" type="button">▶ Testar Cena Demo</button>
+            <button id="captureTabBtn" class="btn-secondary" type="button">📺 Capturar Aba / Streaming</button>
+            <label class="btn-secondary file-label">
+              📁 Abrir Vídeo / Áudio
+              <input id="localFileInput" type="file" accept="video/*,audio/*" hidden />
             </label>
-            <output id="masterGainOut" for="masterGain">100%</output>
           </div>
-          <input id="masterGain" type="range" min="0" max="1.5" step="0.05" value="1" />
-        </div>
-
-        <div class="quick-actions-row">
-          <button id="muteSfxBtn" class="btn-secondary" type="button">🔇 Só Voz (Mutar SFX)</button>
-          <button id="restoreMixBtn" class="btn-secondary" type="button">🔊 Restaurar Mix</button>
-        </div>
-      </section>
-
-      <!-- Visualizador em Tempo Real -->
-      <section class="card visualizer-card" aria-label="Monitoramento em Tempo Real">
-        <div class="card-header">
-          <h2>Energia em Tempo Real</h2>
-          <div class="legend">
-            <span class="legend-voice">● Voz (Mid)</span>
-            <span class="legend-sfx">● Efeitos/Música (Side)</span>
+          <div id="videoContainer" class="video-container hidden">
+            <video id="localVideo" playsinline controls></video>
           </div>
-        </div>
-        <div class="media-status-strip">
-          <span id="activeSourceBadge" class="media-pill">⚪ Aguardando mídia</span>
-          <span id="latencyBadge" class="media-pill">⚡ Latência DSP: -- ms</span>
-        </div>
-        <canvas id="audioCanvas" width="600" height="150"></canvas>
-      </section>
+          <p id="sourceHint" class="hint">
+            Dica: Ao capturar uma aba (Netflix, YouTube, Prime), silencie a aba original se ouvir eco.
+          </p>
+        </section>
 
-      <!-- Fonte de Áudio Universal -->
-      <section class="card source-card" aria-label="Fonte de Áudio">
-        <div class="card-header">
-          <h2>Fonte de Áudio (Qualquer Dispositivo)</h2>
-        </div>
-        <div class="source-actions">
-          <button id="demoBtn" class="btn-primary" type="button">
-            ▶ Testar Cena Demo Interativa
-          </button>
-          <button id="captureTabBtn" class="btn-secondary" type="button">
-            📺 Capturar Aba / Streaming
-          </button>
-          <label class="btn-secondary file-label">
-            🎬 Abrir Vídeo / Áudio Local
-            <input id="localFileInput" type="file" accept="video/*,audio/*" hidden />
-          </label>
-        </div>
-
-        <div id="videoContainer" class="video-container hidden">
-          <video id="localVideo" playsinline controls></video>
-        </div>
-
-        <p id="sourceHint" class="hint">
-          Dica: Use a <strong>Cena Demo</strong> para ouvir imediatamente a separação entre voz e explosões/música, ou capture qualquer aba (Netflix, YouTube, Prime) no navegador.
-        </p>
-      </section>
-
-      <!-- Pareamento Remoto -->
-      <section class="card pairing-card" aria-label="Controle Remoto Multi-Dispositivo">
-        <div class="card-header">
-          <h2>Controle Remoto (TV / Celular / PC)</h2>
-        </div>
-        <p class="hint">
-          Quando conectado ao receptor local (<code>receiver-node</code>, <code>receiver-desktop</code> ou <code>Android TV</code>), qualquer ajuste feito no celular sincroniza em tempo real com a TV ou computador.
-        </p>
-        <div class="pairing-box">
-          <span>WebSocket:</span>
-          <code id="wsUrlText">ws://localhost:8765</code>
-          <button id="reconnectWsBtn" class="btn-link" type="button">Reconectar</button>
-        </div>
-      </section>
+        <section class="card pairing-card" aria-label="Parear Celular e TV">
+          <div class="card-header">
+            <h2>📱 Parear Celular &amp; TV (Mesma Rede)</h2>
+            <span id="clientsBadge" class="media-pill">1 dispositivo</span>
+          </div>
+          <div class="pairing-content">
+            <img id="qrImg" class="qr-img" alt="QR Code para abrir no celular" width="120" height="120" />
+            <div class="pairing-info">
+              <p class="hint">Abra no celular ou TV no mesmo Wi-Fi para controlar tudo sincronizado:</p>
+              <div class="pairing-box">
+                <code id="lanUrlText">http://localhost:8080</code>
+                <button id="copyLanBtn" class="btn-link" type="button">Copiar</button>
+              </div>
+              <div class="pairing-box">
+                <span>WS:</span>
+                <code id="wsUrlText">ws://localhost:8765</code>
+                <button id="reconnectWsBtn" class="btn-link" type="button">Reconectar</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     </main>
   </div>
 

@@ -7,13 +7,15 @@ const WS_HOST = "127.0.0.1";
 const WS_PORT = 8765;
 
 async function checkHttp() {
-  const routes = ["/", "/app.js", "/style.css", "/manifest.json", "/api/health"];
+  const routes = ["/", "/app.js", "/style.css", "/manifest.json", "/api/health", "/api/network"];
   for (const route of routes) {
     const res = await fetch(`${HTTP_BASE}${route}`);
     assert.equal(res.status, 200, `Expected 200 for ${route}, got ${res.status}`);
   }
   const health = await (await fetch(`${HTTP_BASE}/api/health`)).json();
   assert.equal(health.status, "ok");
+  const netInfo = await (await fetch(`${HTTP_BASE}/api/network`)).json();
+  assert.ok(netInfo.lanUrl && netInfo.lanUrl.startsWith("http://"), "Invalid lanUrl");
   console.log("HTTP_OK:", routes.join(", "));
 }
 
@@ -118,7 +120,7 @@ async function checkWsSync() {
   const nextBPromise = clientB.nextMessage(1000);
   clientA.sendJson({
     type: "SET_PARAMS",
-    payload: { voiceGain: 1.6, musicGain: 0.3, clarityDb: 8, compressorRatio: 6, masterGain: 1.0, bypass: false }
+    payload: { voiceGain: 1.6, musicGain: 0.3, bassDb: -3, clarityDb: 8, trebleDb: 2, compressorRatio: 6, pan: 0.2, masterGain: 1.0, bypass: false }
   });
 
   const syncB = await nextBPromise;
@@ -127,13 +129,16 @@ async function checkWsSync() {
   assert.equal(syncB.type, "STATE_SYNC");
   assert.equal(syncB.payload.voiceGain, 1.6);
   assert.equal(syncB.payload.musicGain, 0.3);
+  assert.equal(syncB.payload.bassDb, -3);
   assert.equal(syncB.payload.clarityDb, 8);
+  assert.equal(syncB.payload.trebleDb, 2);
   assert.equal(syncB.payload.compressorRatio, 6);
+  assert.equal(syncB.payload.pan, 0.2);
 
   // Restore default state
   clientA.sendJson({
     type: "SET_PARAMS",
-    payload: { voiceGain: 1.0, musicGain: 1.0, clarityDb: 0, compressorRatio: 1, masterGain: 1.0, bypass: false }
+    payload: { voiceGain: 1.0, musicGain: 1.0, bassDb: 0, clarityDb: 0, trebleDb: 0, compressorRatio: 1, pan: 0, masterGain: 1.0, bypass: false }
   });
 
   clientA.close();

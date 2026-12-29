@@ -40,6 +40,9 @@
     fsSeekBackBtn: document.getElementById("fsSeekBackBtn"),
     fsPlayPauseBtn: document.getElementById("fsPlayPauseBtn"),
     fsSeekFwdBtn: document.getElementById("fsSeekFwdBtn"),
+    fsSeekBar: document.getElementById("fsSeekBar"),
+    fsTimeCur: document.getElementById("fsTimeCur"),
+    fsTimeDur: document.getElementById("fsTimeDur"),
     fsBrightness: document.getElementById("fsBrightness"),
     seekBackBtn: document.getElementById("seekBackBtn"),
     playPauseBtn: document.getElementById("playPauseBtn"),
@@ -849,6 +852,13 @@
     }
   }
 
+  function formatTime(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return "00:00";
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
   if (els.localVideo) {
     const syncPlayLabel = () => {
       const paused = els.localVideo.paused;
@@ -857,6 +867,31 @@
     };
     els.localVideo.addEventListener("play", syncPlayLabel);
     els.localVideo.addEventListener("pause", syncPlayLabel);
+    els.localVideo.addEventListener("timeupdate", () => {
+      const cur = els.localVideo.currentTime || 0;
+      const dur = els.localVideo.duration || 0;
+      if (els.fsTimeCur) els.fsTimeCur.textContent = formatTime(cur);
+      if (els.fsTimeDur) els.fsTimeDur.textContent = dur > 0 && Number.isFinite(dur) ? formatTime(dur) : "AO VIVO";
+      if (els.fsSeekBar && dur > 0 && Number.isFinite(dur)) {
+        const pct = (cur / dur) * 100;
+        els.fsSeekBar.value = pct;
+        els.fsSeekBar.style.setProperty("--pct", `${pct}%`);
+      }
+    });
+  }
+
+  if (els.fsSeekBar) {
+    els.fsSeekBar.addEventListener("input", (e) => {
+      const pct = parseFloat(e.target.value);
+      const dur = els.localVideo ? els.localVideo.duration : 0;
+      if (dur > 0 && Number.isFinite(dur)) {
+        const targetTime = (pct / 100) * dur;
+        els.localVideo.currentTime = targetTime;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "MEDIA_CONTROL", action: "seekTo", value: targetTime, targetDeviceId }));
+        }
+      }
+    });
   }
 
   if (els.playPauseBtn) els.playPauseBtn.addEventListener("click", () => sendMediaControl("togglePlay"));

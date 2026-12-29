@@ -189,6 +189,8 @@
               else vid.pause();
             } else if (msg.action === "seek" && !Number.isNaN(vid.duration)) {
               vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + (msg.value || 0)));
+            } else if (msg.action === "seekTo" && !Number.isNaN(vid.duration)) {
+              vid.currentTime = Math.max(0, Math.min(vid.duration, msg.value || 0));
             }
           } else if (msg.type === "STATE_SYNC" && msg.payload) {
             if (vid && msg.payload.playbackRate) {

@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 
 const HTTP_BASE = "http://127.0.0.1:8080";
 const WS_HOST = "127.0.0.1";
-const WS_PORT = 8765;
+const WS_PORT = 8080;
 
 async function checkHttp() {
   const routes = ["/", "/app.js", "/dsp-processor.js", "/style.css", "/manifest.json", "/api/health", "/api/network", "/api/devices"];
@@ -20,6 +20,13 @@ async function checkHttp() {
   assert.ok(Array.isArray(devs.devices), "Invalid /api/devices");
   const disc = await (await fetch(`${HTTP_BASE}/api/discover`)).json();
   assert.ok(Array.isArray(disc.lanDevices) && Array.isArray(disc.webDevices), "Invalid /api/discover");
+  const postRes = await (await fetch(`${HTTP_BASE}/api/state`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voiceGain: 1.5 })
+  })).json();
+  assert.equal(postRes.ok, true);
+  assert.equal(postRes.state.voiceGain, 1.5);
   console.log("HTTP_OK:", routes.join(", "));
 }
 

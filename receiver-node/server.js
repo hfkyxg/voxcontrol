@@ -220,6 +220,25 @@ const httpServer = http.createServer((req, res) => {
     return;
   }
 
+  if (urlPath === "/api/state" && req.method === "POST") {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      try {
+        const patch = JSON.parse(body || "{}");
+        currentState = { ...currentState, ...patch };
+        saveStateToDisk();
+        broadcastState(null, "all");
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: true, state: currentState }));
+      } catch (_) {
+        res.writeHead(400);
+        res.end("Bad JSON");
+      }
+    });
+    return;
+  }
+
   if (urlPath === "/api/devices") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ devices: getDevicesList() }));
@@ -266,9 +285,9 @@ const httpServer = http.createServer((req, res) => {
   });
 });
 
-// 2. WebSocket Server (RFC 6455)
+// 2. WebSocket Server on both HTTP port (8080) and WS port (8765)
 const wsServer = http.createServer();
-wsServer.on("upgrade", (req, socket) => {
+function handleWsUpgrade(req, socket) {
   const key = req.headers["sec-websocket-key"];
   if (!key) {
     socket.destroy();
@@ -354,7 +373,10 @@ wsServer.on("upgrade", (req, socket) => {
     wsClients.delete(socket);
     deviceRegistry.delete(socket);
   });
-});
+}
+
+httpServer.on("upgrade", handleWsUpgrade);
+wsServer.on("upgrade", handleWsUpgrade);
 
 function getLanIp() {
   const nets = os.networkInterfaces();

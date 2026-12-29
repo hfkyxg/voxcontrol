@@ -31,6 +31,7 @@
     localFileInput: document.getElementById("localFileInput"),
     videoContainer: document.getElementById("videoContainer"),
     localVideo: document.getElementById("localVideo"),
+    pipBtn: document.getElementById("pipBtn"),
     fullscreenBtn: document.getElementById("fullscreenBtn"),
     fsEnhanceBtn: document.getElementById("fsEnhanceBtn"),
     fsFitBtn: document.getElementById("fsFitBtn"),
@@ -326,12 +327,17 @@
   }
 
   function sendWsParams() {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
     if (wsThrottleTimer) return;
     wsThrottleTimer = setTimeout(() => {
       wsThrottleTimer = null;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "SET_PARAMS", targetDeviceId, payload: state }));
+      } else {
+        fetch("/api/state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        }).catch(() => {});
       }
     }, 25);
   }
@@ -546,6 +552,16 @@
     }
     showFsHud();
   });
+
+  if (els.pipBtn) {
+    els.pipBtn.addEventListener("click", async () => {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture().catch(() => {});
+      } else if (els.localVideo && els.localVideo.requestPictureInPicture) {
+        await els.localVideo.requestPictureInPicture().catch(() => {});
+      }
+    });
+  }
 
   if (els.fullscreenBtn) els.fullscreenBtn.addEventListener("click", enterFullscreen);
   if (els.fsExitBtn) els.fsExitBtn.addEventListener("click", exitFullscreen);
@@ -812,9 +828,10 @@
       clearTimeout(wsReconnectTimer);
       wsReconnectTimer = null;
     }
-    const host = location.hostname || "localhost";
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const host = location.host || "localhost:8080";
     try {
-      ws = new WebSocket(`ws://${host}:8765`);
+      ws = new WebSocket(`${proto}://${host}`);
     } catch (_) {
       return;
     }
@@ -830,7 +847,9 @@
         const msg = JSON.parse(event.data);
         if (msg.type === "STATE_SYNC") {
           if (typeof msg.clients === "number") els.clientsBadge.textContent = `${msg.clients} online`;
-          if (msg.payload) setState(msg.payload, false);
+          if (msg.payload) {
+            setState(msg.payload, false);
+          }
         } else if (msg.type === "DEVICES_LIST" && Array.isArray(msg.devices)) {
           renderDevicesList(msg.devices);
         } else if (msg.type === "CONNECT_REQUEST") {

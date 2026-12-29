@@ -6,271 +6,107 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-  <title>VoxControl — Controle Minimalista de Áudio</title>
+  <title>VoxControl</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <main class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true">
-          <span></span><span></span><span></span><span></span>
-        </div>
-        <div>
-          <h1>VoxControl</h1>
-          <p class="subtitle">Controle Universal de Áudio &amp; Dispositivos</p>
-        </div>
+        <h1>VoxControl</h1>
+        <span id="wsStatus" class="status-dot" title="Status da rede"><i></i></span>
       </div>
-
-      <div class="header-actions">
-        <span id="wsStatus" class="status-badge status-offline">
-          <i class="dot"></i> Local DSP
-        </span>
-        <button id="bypassBtn" class="btn-bypass" type="button" aria-pressed="false">
-          Bypass (A/B)
-        </button>
-      </div>
+      <button id="bypassBtn" class="btn-pill" type="button" aria-pressed="false">Bypass</button>
     </header>
 
-    <main class="main-grid">
-      <!-- 1. Perfis Inteligentes + Perfis Customizados -->
-      <section class="card presets-card" aria-label="Perfis">
-        <div class="card-header">
-          <h2>Perfis (1 Toque)</h2>
-          <div style="display:flex;gap:12px;">
-            <button id="savePresetBtn" class="btn-link" type="button">+ Salvar Perfil</button>
-            <button id="resetBtn" class="btn-link" type="button">Restaurar</button>
-          </div>
+    <!-- Perfis Rápidos -->
+    <section class="presets-row" role="group" aria-label="Perfis">
+      <button class="preset-btn active" data-preset="default" type="button">Equilibrado</button>
+      <button class="preset-btn" data-preset="voice" type="button">Só Voz</button>
+      <button class="preset-btn" data-preset="night" type="button">Modo Noturno</button>
+      <button class="preset-btn" data-preset="cinema" type="button">Cinema</button>
+    </section>
+
+    <!-- 3 Faixas Independentes -->
+    <section class="card mixer-card" aria-label="Controle de Faixas">
+      <div class="stem-group">
+        <div class="stem-head">
+          <label for="voiceGain">Voz <small>Diálogos</small></label>
+          <output id="voiceGainOut" for="voiceGain">100%</output>
         </div>
-        <div id="presetsRow" class="presets-row" role="group" aria-label="Selecionar perfil">
-          <button class="preset-btn active" data-preset="default" type="button">Equilibrado</button>
-          <button class="preset-btn" data-preset="voice" type="button">Priorizar Voz</button>
-          <button class="preset-btn" data-preset="night" type="button">Modo Noturno</button>
-          <button class="preset-btn" data-preset="cinema" type="button">Cinema / Ação</button>
-          <button class="preset-btn" data-preset="sports" type="button">Esportes</button>
-          <button class="preset-btn" data-preset="podcast" type="button">Podcast</button>
-        </div>
-      </section>
-
-      <!-- 2. Mixer Principal & Configurações Avançadas -->
-      <section class="card controls-card" aria-label="Controles de Áudio">
-        <div class="section-label">Voz &amp; Efeitos (Dica: clique duplo reseta)</div>
-
-        <div class="control-group">
-          <div class="control-head">
-            <label for="voiceGain"><span><strong>Voz / Diálogos</strong><small>Canal Central (Mid)</small></span></label>
-            <output id="voiceGainOut" for="voiceGain">100%</output>
-          </div>
-          <input id="voiceGain" type="range" min="0" max="2" step="0.05" value="1" data-default="1" />
-        </div>
-
-        <div class="control-group">
-          <div class="control-head">
-            <label for="musicGain"><span><strong>Música &amp; Efeitos (SFX)</strong><small>Ambiência Estéreo (Side)</small></span></label>
-            <output id="musicGainOut" for="musicGain">100%</output>
-          </div>
-          <input id="musicGain" type="range" min="0" max="2" step="0.05" value="1" data-default="1" />
-        </div>
-
-        <div class="quick-actions-row">
-          <button id="muteSfxBtn" class="btn-secondary" type="button">Só Voz (Mutar SFX)</button>
-          <button id="restoreMixBtn" class="btn-secondary" type="button">Restaurar Mix</button>
-        </div>
-
-        <div class="divider"></div>
-        <div class="section-label">Equalizador (3 Bandas)</div>
-
-        <div class="eq-grid">
-          <div class="control-group">
-            <div class="control-head">
-              <label for="bassDb"><span><strong>Graves</strong><small>100 Hz</small></span></label>
-              <output id="bassDbOut" for="bassDb">0 dB</output>
-            </div>
-            <input id="bassDb" type="range" min="-12" max="12" step="0.5" value="0" data-default="0" />
-          </div>
-
-          <div class="control-group">
-            <div class="control-head">
-              <label for="clarityDb"><span><strong>Clareza</strong><small>2.8 kHz</small></span></label>
-              <output id="clarityDbOut" for="clarityDb">0 dB</output>
-            </div>
-            <input id="clarityDb" type="range" min="-6" max="12" step="0.5" value="0" data-default="0" />
-          </div>
-
-          <div class="control-group">
-            <div class="control-head">
-              <label for="trebleDb"><span><strong>Agudos</strong><small>8 kHz</small></span></label>
-              <output id="trebleDbOut" for="trebleDb">0 dB</output>
-            </div>
-            <input id="trebleDb" type="range" min="-12" max="12" step="0.5" value="0" data-default="0" />
-          </div>
-        </div>
-
-        <div class="divider"></div>
-        <div class="eq-grid two-col">
-          <div class="control-group">
-            <div class="control-head">
-              <label for="compressorRatio"><span><strong>Modo Noturno</strong><small>Compressão</small></span></label>
-              <output id="compressorRatioOut" for="compressorRatio">1:1 (Off)</output>
-            </div>
-            <input id="compressorRatio" type="range" min="1" max="12" step="0.5" value="1" data-default="1" />
-          </div>
-
-          <div class="control-group">
-            <div class="control-head">
-              <label for="masterGain"><span><strong>Volume Geral</strong><small>Com Limitador</small></span></label>
-              <output id="masterGainOut" for="masterGain">100%</output>
-            </div>
-            <input id="masterGain" type="range" min="0" max="1.5" step="0.05" value="1" data-default="1" />
-          </div>
-        </div>
-
-        <details class="advanced-details">
-          <summary>Configurações Avançadas (Corte de Ruído, Largura Estéreo, Lip-Sync &amp; Saída)</summary>
-
-          <div class="eq-grid two-col">
-            <div class="control-group">
-              <div class="control-head">
-                <label for="highpassHz"><span><strong>Corte Sub-Graves</strong><small>Remove zumbido</small></span></label>
-                <output id="highpassHzOut" for="highpassHz">20 Hz</output>
-              </div>
-              <input id="highpassHz" type="range" min="20" max="180" step="5" value="20" data-default="20" />
-            </div>
-
-            <div class="control-group">
-              <div class="control-head">
-                <label for="stereoWidth"><span><strong>Largura Estéreo</strong><small>0% Mono — 150% Amplo</small></span></label>
-                <output id="stereoWidthOut" for="stereoWidth">100%</output>
-              </div>
-              <input id="stereoWidth" type="range" min="0" max="1.5" step="0.05" value="1" data-default="1" />
-            </div>
-
-            <div class="control-group">
-              <div class="control-head">
-                <label for="syncDelayMs"><span><strong>Atraso Lip-Sync</strong><small>Bluetooth / Projetor</small></span></label>
-                <output id="syncDelayMsOut" for="syncDelayMs">0 ms</output>
-              </div>
-              <input id="syncDelayMs" type="range" min="0" max="200" step="5" value="0" data-default="0" />
-            </div>
-
-            <div class="control-group">
-              <div class="control-head">
-                <label for="pan"><span><strong>Balanço</strong><small>Esq / Dir</small></span></label>
-                <output id="panOut" for="pan">Centro</output>
-              </div>
-              <input id="pan" type="range" min="-1" max="1" step="0.05" value="0" data-default="0" />
-            </div>
-          </div>
-
-          <div class="control-group" style="margin-top:10px;">
-            <div class="control-head">
-              <label for="outputDeviceSelect"><span><strong>Dispositivo de Saída de Áudio</strong><small>HDMI TV, Soundbar ou Fone</small></span></label>
-            </div>
-            <select id="outputDeviceSelect" class="select-input">
-              <option value="">Padrão do Sistema</option>
-            </select>
-          </div>
-
-          <div class="control-group" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;">
-            <label for="ultraLowLatencyCheck" style="cursor:pointer;">
-              <span><strong>Modo Ultra-Baixa Latência</strong><small>Menor delay possível (~3-5 ms sem compressor)</small></span>
-            </label>
-            <input id="ultraLowLatencyCheck" type="checkbox" checked style="width:18px;height:18px;accent-color:#fff;cursor:pointer;" />
-          </div>
-        </details>
-      </section>
-
-      <!-- 3. Coluna Direita: Dispositivos na Rede + Visualizador + Mídia + Pareamento -->
-      <div class="right-column">
-        <section class="card devices-card" aria-label="Mapeamento de Dispositivos">
-          <div class="card-header">
-            <h2>Dispositivos na Rede</h2>
-            <span id="clientsBadge" class="media-pill">1 conectado</span>
-          </div>
-
-          <div class="device-identity-row">
-            <input id="deviceNameInput" class="text-input" type="text" placeholder="Nome deste aparelho" />
-            <select id="deviceKindSelect" class="select-input">
-              <option value="PC">PC</option>
-              <option value="Celular">Celular</option>
-              <option value="TV">TV</option>
-              <option value="Projetor">Projetor</option>
-            </select>
-            <button id="saveDeviceBtn" class="btn-secondary" type="button" style="flex:0 0 auto;">Salvar</button>
-          </div>
-
-          <div id="devicesList" class="devices-list">
-            <button class="device-item active" data-id="all" type="button">
-              <span>Todos os Dispositivos (Broadcast)</span>
-              <span>Ativo</span>
-            </button>
-          </div>
-        </section>
-
-        <section class="card visualizer-card" aria-label="Monitoramento em Tempo Real">
-          <div class="card-header">
-            <h2>Energia em Tempo Real</h2>
-          </div>
-          <div class="media-status-strip">
-            <span id="activeSourceBadge" class="media-pill">Aguardando mídia</span>
-            <span id="latencyBadge" class="media-pill">Latência: -- ms</span>
-          </div>
-          <div class="vu-meters">
-            <div class="vu-row">
-              <span>Voz (Mid)</span>
-              <div class="vu-track"><div id="vuMid" class="vu-fill vu-mid"></div></div>
-            </div>
-            <div class="vu-row">
-              <span>Efeitos (Side)</span>
-              <div class="vu-track"><div id="vuSide" class="vu-fill vu-side"></div></div>
-            </div>
-          </div>
-          <canvas id="audioCanvas" width="600" height="120"></canvas>
-        </section>
-
-        <section class="card source-card" aria-label="Conectar Mídia">
-          <div class="card-header">
-            <h2>Conectar Mídia / Streaming</h2>
-          </div>
-          <div class="source-actions">
-            <button id="demoBtn" class="btn-primary" type="button">Testar Cena Demo</button>
-            <button id="captureTabBtn" class="btn-secondary" type="button">Capturar Aba / Streaming</button>
-            <label class="btn-secondary">
-              Abrir Vídeo / Áudio
-              <input id="localFileInput" type="file" accept="video/*,audio/*" hidden />
-            </label>
-          </div>
-          <div id="videoContainer" class="video-container hidden">
-            <video id="localVideo" playsinline controls></video>
-          </div>
-          <p id="sourceHint" class="hint">
-            Ao capturar uma aba (Netflix, YouTube, Prime), silencie a aba original se ouvir eco.
-          </p>
-        </section>
-
-        <section class="card pairing-card" aria-label="Parear Celular e TV">
-          <div class="card-header">
-            <h2>Parear Celular &amp; TV</h2>
-          </div>
-          <div class="pairing-content">
-            <img id="qrImg" class="qr-img" alt="QR Code" width="110" height="110" />
-            <div class="pairing-info">
-              <p class="hint">Abra no celular ou TV no mesmo Wi-Fi:</p>
-              <div class="pairing-box">
-                <code id="lanUrlText">http://localhost:8080</code>
-                <button id="copyLanBtn" class="btn-link" type="button">Copiar</button>
-              </div>
-              <div class="pairing-box">
-                <code id="wsUrlText">ws://localhost:8765</code>
-                <button id="reconnectWsBtn" class="btn-link" type="button">Reconectar</button>
-              </div>
-            </div>
-          </div>
-        </section>
+        <input id="voiceGain" type="range" min="0" max="2" step="0.05" value="1" data-default="1" />
       </div>
-    </main>
-  </div>
+
+      <div class="stem-group">
+        <div class="stem-head">
+          <label for="sfxGain">Efeitos (SFX) <small>Explosões &amp; Impactos</small></label>
+          <output id="sfxGainOut" for="sfxGain">100%</output>
+        </div>
+        <input id="sfxGain" type="range" min="0" max="2" step="0.05" value="1" data-default="1" />
+      </div>
+
+      <div class="stem-group">
+        <div class="stem-head">
+          <label for="musicGain">Música <small>Trilha &amp; Ambiência</small></label>
+          <output id="musicGainOut" for="musicGain">100%</output>
+        </div>
+        <input id="musicGain" type="range" min="0" max="2" step="0.05" value="1" data-default="1" />
+      </div>
+    </section>
+
+    <!-- Conectar Mídia -->
+    <section class="card source-card" aria-label="Mídia">
+      <div class="source-actions">
+        <button id="captureTabBtn" class="btn-primary" type="button">Capturar Streaming</button>
+        <label class="btn-secondary">
+          Abrir Vídeo
+          <input id="localFileInput" type="file" accept="video/*,audio/*" hidden />
+        </label>
+        <button id="demoBtn" class="btn-secondary" type="button">Testar Demo</button>
+      </div>
+
+      <div id="videoContainer" class="video-container hidden">
+        <video id="localVideo" playsinline controls></video>
+      </div>
+
+      <div class="status-line">
+        <span id="activeSourceBadge">Aguardando mídia</span>
+        <span id="latencyBadge">~4 ms</span>
+      </div>
+    </section>
+
+    <!-- Dispositivos & TV (Retrátil) -->
+    <details class="card network-details">
+      <summary>
+        <span>Dispositivos &amp; TV (Mesma Rede)</span>
+        <span id="clientsBadge" class="muted">1 online</span>
+      </summary>
+
+      <div class="network-body">
+        <div class="device-identity-row">
+          <input id="deviceNameInput" class="text-input" type="text" placeholder="Nome deste aparelho" />
+          <select id="deviceKindSelect" class="select-input">
+            <option value="PC">PC</option>
+            <option value="Celular">Celular</option>
+            <option value="TV">TV</option>
+            <option value="Projetor">Projetor</option>
+          </select>
+          <button id="saveDeviceBtn" class="btn-secondary" type="button">Salvar</button>
+        </div>
+
+        <div id="devicesList" class="devices-list"></div>
+
+        <div class="pairing-row">
+          <img id="qrImg" class="qr-img" alt="QR Code" width="88" height="88" />
+          <div class="pairing-links">
+            <code id="lanUrlText">http://localhost:8080</code>
+            <button id="copyLanBtn" class="btn-link" type="button">Copiar link</button>
+          </div>
+        </div>
+      </div>
+    </details>
+  </main>
 
   <script src="app.js"></script>
 </body>

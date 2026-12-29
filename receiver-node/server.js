@@ -21,16 +21,9 @@ const MIME_TYPES = {
 
 let currentState = {
   voiceGain: 1.0,
+  sfxGain: 1.0,
   musicGain: 1.0,
-  bassDb: 0,
-  clarityDb: 0,
-  trebleDb: 0,
-  compressorRatio: 1,
-  highpassHz: 20,
-  stereoWidth: 1.0,
-  syncDelayMs: 0,
-  pan: 0,
-  masterGain: 1.0,
+  nightMode: false,
   bypass: false
 };
 

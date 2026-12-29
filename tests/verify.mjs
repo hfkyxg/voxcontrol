@@ -134,7 +134,7 @@ async function checkWsSync() {
   clientA.sendJson({
     type: "SET_PARAMS",
     targetDeviceId: "tv-1",
-    payload: { voiceGain: 1.6, musicGain: 0.3, bassDb: -3, clarityDb: 8, trebleDb: 2, compressorRatio: 6, highpassHz: 80, stereoWidth: 0.85, syncDelayMs: 40, pan: 0.2, masterGain: 1.0, bypass: false }
+    payload: { voiceGain: 1.65, sfxGain: 0.15, musicGain: 0.25, nightMode: false, bypass: false }
   });
 
   let syncB = await nextBPromise;
@@ -142,16 +142,15 @@ async function checkWsSync() {
   const rttMs = Math.round((performance.now() - t0) * 10) / 10;
 
   assert.equal(syncB.type, "STATE_SYNC");
-  assert.equal(syncB.payload.voiceGain, 1.6);
-  assert.equal(syncB.payload.highpassHz, 80);
-  assert.equal(syncB.payload.stereoWidth, 0.85);
-  assert.equal(syncB.payload.syncDelayMs, 40);
+  assert.equal(syncB.payload.voiceGain, 1.65);
+  assert.equal(syncB.payload.sfxGain, 0.15);
+  assert.equal(syncB.payload.musicGain, 0.25);
 
   // Restore default state
   clientA.sendJson({
     type: "SET_PARAMS",
     targetDeviceId: "all",
-    payload: { voiceGain: 1.0, musicGain: 1.0, bassDb: 0, clarityDb: 0, trebleDb: 0, compressorRatio: 1, highpassHz: 20, stereoWidth: 1.0, syncDelayMs: 0, pan: 0, masterGain: 1.0, bypass: false }
+    payload: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, nightMode: false, bypass: false }
   });
 
   clientA.close();

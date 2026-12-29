@@ -295,6 +295,14 @@
     if (els.fsSfx) els.fsSfx.value = state.sfxGain;
     if (els.fsMusic) els.fsMusic.value = state.musicGain;
 
+    [els.voiceGain, els.sfxGain, els.musicGain, els.masterGain, els.fsVoice, els.fsSfx, els.fsMusic].forEach((inp) => {
+      if (!inp) return;
+      const min = parseFloat(inp.min || "0");
+      const max = parseFloat(inp.max || "1");
+      const pct = ((parseFloat(inp.value) - min) / (max - min)) * 100;
+      inp.style.setProperty("--pct", `${Math.max(0, Math.min(100, pct))}%`);
+    });
+
     els.voiceGainOut.textContent = `${Math.round(state.voiceGain * 100)}%`;
     els.sfxGainOut.textContent = `${Math.round(state.sfxGain * 100)}%`;
     els.musicGainOut.textContent = `${Math.round(state.musicGain * 100)}%`;
@@ -319,7 +327,36 @@
 
   function setState(patch, broadcast = true) {
     state = { ...state, ...patch };
-    updateUI();
+    let toastEl = null;
+  let toastTimer = null;
+  function showToast(msg) {
+    if (!toastEl) {
+      toastEl = document.createElement("div");
+      toastEl.className = "toast";
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+
+  // Keyboard shortcuts (1-4 presets, B = Bypass, F = Fullscreen)
+  document.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
+    const key = e.key.toLowerCase();
+    if (key === "1") { ensureAudioContext(); selectPreset("default"); showToast("Modo: Equilibrado"); }
+    else if (key === "2") { ensureAudioContext(); selectPreset("voice"); showToast("Modo: Só Voz"); }
+    else if (key === "3") { ensureAudioContext(); selectPreset("night"); showToast("Modo: Modo Noturno"); }
+    else if (key === "4") { ensureAudioContext(); selectPreset("cinema"); showToast("Modo: Cinema"); }
+    else if (key === "b") { ensureAudioContext(); setState({ bypass: !state.bypass }); showToast(!state.bypass ? "Bypass: OFF" : "Bypass: ON"); }
+    else if (key === "f" && !els.videoContainer.classList.contains("hidden")) {
+      if (els.videoContainer.classList.contains("is-fullscreen")) exitFullscreen();
+      else enterFullscreen();
+    }
+  });
+
+  updateUI();
     if (broadcast) sendWsParams();
   }
 
@@ -695,6 +732,35 @@
       wsReconnectDelay = Math.min(5000, Math.round(wsReconnectDelay * 1.5));
     });
   }
+
+  let toastEl = null;
+  let toastTimer = null;
+  function showToast(msg) {
+    if (!toastEl) {
+      toastEl = document.createElement("div");
+      toastEl.className = "toast";
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+
+  // Keyboard shortcuts (1-4 presets, B = Bypass, F = Fullscreen)
+  document.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
+    const key = e.key.toLowerCase();
+    if (key === "1") { ensureAudioContext(); selectPreset("default"); showToast("Modo: Equilibrado"); }
+    else if (key === "2") { ensureAudioContext(); selectPreset("voice"); showToast("Modo: Só Voz"); }
+    else if (key === "3") { ensureAudioContext(); selectPreset("night"); showToast("Modo: Modo Noturno"); }
+    else if (key === "4") { ensureAudioContext(); selectPreset("cinema"); showToast("Modo: Cinema"); }
+    else if (key === "b") { ensureAudioContext(); setState({ bypass: !state.bypass }); showToast(!state.bypass ? "Bypass: OFF" : "Bypass: ON"); }
+    else if (key === "f" && !els.videoContainer.classList.contains("hidden")) {
+      if (els.videoContainer.classList.contains("is-fullscreen")) exitFullscreen();
+      else enterFullscreen();
+    }
+  });
 
   updateUI();
   loadNetworkInfo();

@@ -1,9 +1,10 @@
 class VoxStemProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return [
-      { name: "voiceGain", defaultValue: 1.0, minValue: 0.0, maxValue: 2.0, automationRate: "k-rate" },
+      { name: "voiceGain", defaultValue: 1.0, minValue: 0.0, maxValue: 4.0, automationRate: "k-rate" },
       { name: "sfxGain", defaultValue: 1.0, minValue: 0.0, maxValue: 2.0, automationRate: "k-rate" },
       { name: "musicGain", defaultValue: 1.0, minValue: 0.0, maxValue: 2.0, automationRate: "k-rate" },
+      { name: "masterGain", defaultValue: 1.0, minValue: 0.0, maxValue: 2.0, automationRate: "k-rate" },
       { name: "nightMode", defaultValue: 0.0, minValue: 0.0, maxValue: 1.0, automationRate: "k-rate" },
       { name: "bypass", defaultValue: 0.0, minValue: 0.0, maxValue: 1.0, automationRate: "k-rate" }
     ];
@@ -26,6 +27,7 @@ class VoxStemProcessor extends AudioWorkletProcessor {
     this.fastEnv = 0;
     this.slowEnv = 0;
     this.vadSmooth = 0;
+    this.vocalEnv = 0.05;
     this.nightEnv = 0;
 
     this.fastAlpha = 1 - Math.exp(-1 / (0.002 * sr));
@@ -48,6 +50,7 @@ class VoxStemProcessor extends AudioWorkletProcessor {
     const voiceGain = parameters.voiceGain[0];
     const sfxGain = parameters.sfxGain[0];
     const musicGain = parameters.musicGain[0];
+    const masterGain = parameters.masterGain[0];
     const nightMode = parameters.nightMode[0] > 0.5;
     const bypass = parameters.bypass[0] > 0.5;
 
@@ -91,20 +94,22 @@ class VoxStemProcessor extends AudioWorkletProcessor {
       const instVad = vocalLevel > 0.015 && corr > 0.5 ? 1.0 : 0.0;
       this.vadSmooth += this.corrAlpha * (instVad - this.vadSmooth);
 
-      // 6. Adaptive Stem Separation
-      const voiceWeight = 0.35 + 0.65 * corr;
-      const voiceStem = midVocal * voiceWeight * voiceGain;
+      // 6. Adaptive Stem Separation + Vocal Upward Leveler (AGC)
+      this.vocalEnv += this.slowAlpha * (vocalLevel - this.vocalEnv);
+      const agcBoost = voiceGain > 1.05 ? Math.min(2.2, 0.14 / (this.vocalEnv + 0.04)) : 1.0;
+      const voiceStem = midVocal * voiceGain * agcBoost;
 
-      const sfxStem = (midLow + midHigh + midVocal * impact * 0.45) * sfxGain;
+      const duckSfx = voiceGain > 1.2 ? 1.0 - 0.35 * this.vadSmooth : 1.0;
+      const sfxStem = (midLow + midHigh + midVocal * impact * 0.45) * sfxGain * duckSfx;
 
       // Broadcast Auto-Ducking: when user boosts voice (> 1.15) and speech is active, duck music
-      const duckFactor = voiceGain > 1.15 ? 1.0 - 0.45 * this.vadSmooth : 1.0;
-      const musicCenterLeak = midVocal * (1.0 - corr) * 0.65;
+      const duckFactor = voiceGain > 1.15 ? 1.0 - 0.55 * this.vadSmooth : 1.0;
+      const musicCenterLeak = midVocal * (1.0 - corr) * 0.55;
       const musicStemL = (side + musicCenterLeak) * musicGain * duckFactor;
       const musicStemR = (-side + musicCenterLeak) * musicGain * duckFactor;
 
-      let yL = voiceStem + sfxStem + musicStemL;
-      let yR = voiceStem + sfxStem + musicStemR;
+      let yL = (voiceStem + sfxStem + musicStemL) * masterGain;
+      let yR = (voiceStem + sfxStem + musicStemR) * masterGain;
 
       // 7. Night Mode Soft Compressor
       if (nightMode) {

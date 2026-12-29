@@ -5,10 +5,10 @@
   const DEVICE_KEY = "voxcontrol_device_identity_v1";
 
   const PRESETS = {
-    default: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, nightMode: false, bypass: false },
-    voice: { voiceGain: 1.65, sfxGain: 0.15, musicGain: 0.25, nightMode: false, bypass: false },
-    night: { voiceGain: 1.35, sfxGain: 0.3, musicGain: 0.5, nightMode: true, bypass: false },
-    cinema: { voiceGain: 1.2, sfxGain: 1.35, musicGain: 1.15, nightMode: false, bypass: false }
+    default: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, masterGain: 1.0, nightMode: false, bypass: false },
+    voice: { voiceGain: 2.6, sfxGain: 0.15, musicGain: 0.2, masterGain: 1.2, nightMode: false, bypass: false },
+    night: { voiceGain: 1.8, sfxGain: 0.25, musicGain: 0.45, masterGain: 1.0, nightMode: true, bypass: false },
+    cinema: { voiceGain: 1.35, sfxGain: 1.3, musicGain: 1.15, masterGain: 1.05, nightMode: false, bypass: false }
   };
 
   let state = loadState();
@@ -19,9 +19,11 @@
     voiceGain: document.getElementById("voiceGain"),
     sfxGain: document.getElementById("sfxGain"),
     musicGain: document.getElementById("musicGain"),
+    masterGain: document.getElementById("masterGain"),
     voiceGainOut: document.getElementById("voiceGainOut"),
     sfxGainOut: document.getElementById("sfxGainOut"),
     musicGainOut: document.getElementById("musicGainOut"),
+    masterGainOut: document.getElementById("masterGainOut"),
     bypassBtn: document.getElementById("bypassBtn"),
     presetBtns: document.querySelectorAll(".preset-btn"),
     demoBtn: document.getElementById("demoBtn"),
@@ -30,6 +32,7 @@
     videoContainer: document.getElementById("videoContainer"),
     localVideo: document.getElementById("localVideo"),
     fullscreenBtn: document.getElementById("fullscreenBtn"),
+    fsFitBtn: document.getElementById("fsFitBtn"),
     fsExitBtn: document.getElementById("fsExitBtn"),
     fsVoice: document.getElementById("fsVoice"),
     fsSfx: document.getElementById("fsSfx"),
@@ -283,6 +286,7 @@
       workletNode.parameters.get("voiceGain").setTargetAtTime(state.voiceGain, now, tc);
       workletNode.parameters.get("sfxGain").setTargetAtTime(state.sfxGain, now, tc);
       workletNode.parameters.get("musicGain").setTargetAtTime(state.musicGain, now, tc);
+      workletNode.parameters.get("masterGain").setTargetAtTime(state.masterGain ?? 1.0, now, tc);
       workletNode.parameters.get("nightMode").setTargetAtTime(state.nightMode ? 1 : 0, now, tc);
       workletNode.parameters.get("bypass").setTargetAtTime(state.bypass ? 1 : 0, now, 0.008);
       return;
@@ -307,6 +311,7 @@
     els.voiceGain.value = state.voiceGain;
     els.sfxGain.value = state.sfxGain;
     els.musicGain.value = state.musicGain;
+    if (els.masterGain) els.masterGain.value = state.masterGain ?? 1.0;
     if (els.fsVoice) els.fsVoice.value = state.voiceGain;
     if (els.fsSfx) els.fsSfx.value = state.sfxGain;
     if (els.fsMusic) els.fsMusic.value = state.musicGain;
@@ -314,6 +319,7 @@
     els.voiceGainOut.textContent = `${Math.round(state.voiceGain * 100)}%`;
     els.sfxGainOut.textContent = `${Math.round(state.sfxGain * 100)}%`;
     els.musicGainOut.textContent = `${Math.round(state.musicGain * 100)}%`;
+    if (els.masterGainOut) els.masterGainOut.textContent = `${Math.round((state.masterGain ?? 1.0) * 100)}%`;
 
     els.bypassBtn.setAttribute("aria-pressed", String(state.bypass));
     applyDspParams();
@@ -350,9 +356,11 @@
   [
     ["voiceGain", "voiceGain"],
     ["sfxGain", "sfxGain"],
-    ["musicGain", "musicGain"]
+    ["musicGain", "musicGain"],
+    ["masterGain", "masterGain"]
   ].forEach(([elKey, stateKey]) => {
     const input = els[elKey];
+    if (!input) return;
     input.addEventListener("input", (e) => {
       clearActivePreset();
       setState({ [stateKey]: parseFloat(e.target.value) });
@@ -375,30 +383,53 @@
     });
   });
 
-  // Fullscreen & Auto-hiding HUD
+  // True F11 Edge-to-Edge Fullscreen & Auto-hiding HUD
   let hudTimer = null;
   function showFsHud() {
     els.videoContainer.classList.remove("hud-hidden");
     clearTimeout(hudTimer);
-    if (document.fullscreenElement === els.videoContainer) {
+    if (els.videoContainer.classList.contains("is-fullscreen")) {
       hudTimer = setTimeout(() => els.videoContainer.classList.add("hud-hidden"), 2500);
     }
   }
   ["mousemove", "touchstart"].forEach((evt) => {
     els.videoContainer.addEventListener(evt, showFsHud, { passive: true });
   });
-  document.addEventListener("fullscreenchange", showFsHud);
 
-  if (els.fullscreenBtn) {
-    els.fullscreenBtn.addEventListener("click", () => {
-      if (els.videoContainer.requestFullscreen) {
-        els.videoContainer.requestFullscreen().catch(() => {});
-      }
+  function enterFullscreen() {
+    els.videoContainer.classList.add("is-fullscreen");
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+    showFsHud();
+  }
+
+  function exitFullscreen() {
+    els.videoContainer.classList.remove("is-fullscreen");
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) {
+      els.videoContainer.classList.remove("is-fullscreen");
+    }
+    showFsHud();
+  });
+
+  if (els.fullscreenBtn) els.fullscreenBtn.addEventListener("click", enterFullscreen);
+  if (els.fsExitBtn) els.fsExitBtn.addEventListener("click", exitFullscreen);
+  if (els.localVideo) {
+    els.localVideo.addEventListener("dblclick", () => {
+      if (els.videoContainer.classList.contains("is-fullscreen")) exitFullscreen();
+      else enterFullscreen();
     });
   }
-  if (els.fsExitBtn) {
-    els.fsExitBtn.addEventListener("click", () => {
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (els.fsFitBtn) {
+    els.fsFitBtn.addEventListener("click", () => {
+      const isCover = els.videoContainer.classList.toggle("fit-cover");
+      els.fsFitBtn.textContent = isCover ? "Ajustar" : "Preencher";
     });
   }
 

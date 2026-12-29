@@ -32,10 +32,10 @@
     <section class="card mixer-card" aria-label="Controle de Faixas">
       <div class="stem-group">
         <div class="stem-head">
-          <label for="voiceGain">Voz <small>Diálogos</small></label>
+          <label for="voiceGain">Voz <small>Diálogos (até 400%)</small></label>
           <output id="voiceGainOut" for="voiceGain">100%</output>
         </div>
-        <input id="voiceGain" type="range" min="0" max="2" step="0.05" value="1" data-default="1" />
+        <input id="voiceGain" type="range" min="0" max="4" step="0.1" value="1" data-default="1" />
       </div>
 
       <div class="stem-group">
@@ -52,6 +52,14 @@
           <output id="musicGainOut" for="musicGain">100%</output>
         </div>
         <input id="musicGain" type="range" min="0" max="2" step="0.05" value="1" data-default="1" />
+      </div>
+
+      <div class="stem-group">
+        <div class="stem-head">
+          <label for="masterGain">Volume Geral <small>Saída Master</small></label>
+          <output id="masterGainOut" for="masterGain">100%</output>
+        </div>
+        <input id="masterGain" type="range" min="0" max="2" step="0.05" value="1" data-default="1" />
       </div>
     </section>
 
@@ -70,9 +78,10 @@
         <video id="localVideo" playsinline controls></video>
         <button id="fullscreenBtn" class="fs-enter-btn" type="button">Tela Cheia</button>
         <div id="fsHud" class="fs-hud">
-          <label>Voz <input id="fsVoice" type="range" min="0" max="2" step="0.05" value="1" /></label>
+          <label>Voz <input id="fsVoice" type="range" min="0" max="4" step="0.1" value="1" /></label>
           <label>Efeitos <input id="fsSfx" type="range" min="0" max="2" step="0.05" value="1" /></label>
           <label>Música <input id="fsMusic" type="range" min="0" max="2" step="0.05" value="1" /></label>
+          <button id="fsFitBtn" class="btn-pill" type="button">Preencher</button>
           <button id="fsExitBtn" class="btn-pill" type="button">Sair</button>
         </div>
       </div>

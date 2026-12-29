@@ -32,6 +32,7 @@
     videoContainer: document.getElementById("videoContainer"),
     localVideo: document.getElementById("localVideo"),
     fullscreenBtn: document.getElementById("fullscreenBtn"),
+    fsEnhanceBtn: document.getElementById("fsEnhanceBtn"),
     fsFitBtn: document.getElementById("fsFitBtn"),
     fsExitBtn: document.getElementById("fsExitBtn"),
     fsVoice: document.getElementById("fsVoice"),
@@ -94,7 +95,11 @@
   async function ensureAudioContext() {
     if (!audioCtx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new AudioCtx({ latencyHint: "interactive" });
+      try {
+        audioCtx = new AudioCtx({ latencyHint: "interactive", sampleRate: 48000 });
+      } catch (_) {
+        audioCtx = new AudioCtx({ latencyHint: "interactive" });
+      }
     }
     if (!dsp && !audioInitPromise) {
       audioInitPromise = (async () => {
@@ -426,6 +431,12 @@
       else enterFullscreen();
     });
   }
+  if (els.fsEnhanceBtn) {
+    els.fsEnhanceBtn.addEventListener("click", () => {
+      const on = els.localVideo.classList.toggle("video-enhanced");
+      els.fsEnhanceBtn.setAttribute("aria-pressed", String(on));
+    });
+  }
   if (els.fsFitBtn) {
     els.fsFitBtn.addEventListener("click", () => {
       const isCover = els.videoContainer.classList.toggle("fit-cover");
@@ -545,13 +556,29 @@
     stopActiveMediaSources();
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: { suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        video: {
+          width: { ideal: 3840 },
+          height: { ideal: 2160 },
+          frameRate: { ideal: 60, max: 60 },
+          displaySurface: "browser"
+        },
+        audio: {
+          suppressLocalAudioPlayback: true,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 2,
+          sampleRate: 48000
+        }
       });
       if (stream.getAudioTracks().length === 0) {
         stream.getTracks().forEach((t) => t.stop());
         els.activeSourceBadge.textContent = "Marque 'Compartilhar áudio da guia'";
         return;
+      }
+      const vTrack = stream.getVideoTracks()[0];
+      if (vTrack && "contentHint" in vTrack) {
+        vTrack.contentHint = "motion";
       }
       activeStream = stream;
       currentSourceNode = ctx.createMediaStreamSource(stream);

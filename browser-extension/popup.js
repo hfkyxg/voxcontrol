@@ -36,10 +36,19 @@
     if (typeof chrome !== "undefined" && chrome.tabs) {
       chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         if (tabs[0]) {
-          chrome.tabs.sendMessage(tabs[0].id, { type: "VOX_SET_PARAMS", payload: state }).catch(() => {});
+          chrome.tabs
+            .sendMessage(tabs[0].id, { type: "VOX_SET_PARAMS", payload: state })
+            .then((res) => updateMediaStatus(res && res.hookedCount))
+            .catch(() => {});
         }
       });
     }
+  }
+
+  function updateMediaStatus(count) {
+    const el = document.getElementById("mediaStatus");
+    if (!el) return;
+    el.textContent = count > 0 ? `🟢 Conectado a ${count} mídia(s)` : "⚪ Dê play no vídeo para conectar";
   }
 
   voiceGain.addEventListener("input", (e) => { state.voiceGain = parseFloat(e.target.value); syncToTab(); });
@@ -65,5 +74,16 @@
     });
   } else {
     render();
+  }
+
+  if (typeof chrome !== "undefined" && chrome.tabs) {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (tabs[0]) {
+        chrome.tabs
+          .sendMessage(tabs[0].id, { type: "VOX_GET_STATUS" })
+          .then((res) => updateMediaStatus(res && res.hookedCount))
+          .catch(() => {});
+      }
+    });
   }
 })();

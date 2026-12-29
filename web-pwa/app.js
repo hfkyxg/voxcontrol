@@ -4,11 +4,11 @@
   const STORAGE_KEY = "voxcontrol_params_v1";
 
   const PRESETS = {
-    default: { voiceGain: 1.0, musicGain: 1.0, clarityDb: 0, compressorRatio: 1, bypass: false },
-    voice: { voiceGain: 1.45, musicGain: 0.45, clarityDb: 6, compressorRatio: 4, bypass: false },
-    night: { voiceGain: 1.25, musicGain: 0.55, clarityDb: 4, compressorRatio: 8, bypass: false },
-    cinema: { voiceGain: 1.15, musicGain: 1.25, clarityDb: 3, compressorRatio: 2.5, bypass: false },
-    podcast: { voiceGain: 1.5, musicGain: 0.2, clarityDb: 7.5, compressorRatio: 6, bypass: false }
+    default: { voiceGain: 1.0, musicGain: 1.0, clarityDb: 0, compressorRatio: 1, masterGain: 1.0, bypass: false },
+    voice: { voiceGain: 1.45, musicGain: 0.45, clarityDb: 6, compressorRatio: 4, masterGain: 1.0, bypass: false },
+    night: { voiceGain: 1.25, musicGain: 0.55, clarityDb: 4, compressorRatio: 8, masterGain: 0.95, bypass: false },
+    cinema: { voiceGain: 1.15, musicGain: 1.25, clarityDb: 3, compressorRatio: 2.5, masterGain: 1.0, bypass: false },
+    podcast: { voiceGain: 1.5, musicGain: 0.2, clarityDb: 7.5, compressorRatio: 6, masterGain: 1.0, bypass: false }
   };
 
   let state = loadState();
@@ -19,10 +19,17 @@
     musicGain: document.getElementById("musicGain"),
     clarityDb: document.getElementById("clarityDb"),
     compressorRatio: document.getElementById("compressorRatio"),
+    masterGain: document.getElementById("masterGain"),
     voiceGainOut: document.getElementById("voiceGainOut"),
     musicGainOut: document.getElementById("musicGainOut"),
     clarityDbOut: document.getElementById("clarityDbOut"),
     compressorRatioOut: document.getElementById("compressorRatioOut"),
+    masterGainOut: document.getElementById("masterGainOut"),
+    muteSfxBtn: document.getElementById("muteSfxBtn"),
+    restoreMixBtn: document.getElementById("restoreMixBtn"),
+    activeSourceBadge: document.getElementById("activeSourceBadge"),
+    latencyBadge: document.getElementById("latencyBadge"),
+    sourceHint: document.getElementById("sourceHint"),
     bypassBtn: document.getElementById("bypassBtn"),
     resetBtn: document.getElementById("resetBtn"),
     presetBtns: document.querySelectorAll(".preset-btn"),
@@ -60,6 +67,16 @@
     } catch (_) {}
   }
 
+  function setSourceStatus(label) {
+    if (els.activeSourceBadge) els.activeSourceBadge.textContent = label;
+  }
+
+  function updateLatencyBadge() {
+    if (!audioCtx || !els.latencyBadge) return;
+    const totalMs = Math.round(((audioCtx.baseLatency || 0.005) + (audioCtx.outputLatency || 0.005)) * 1000);
+    els.latencyBadge.textContent = `⚡ Latência DSP: ~${Math.max(4, totalMs)} ms`;
+  }
+
   function ensureAudioContext() {
     if (!audioCtx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -70,6 +87,7 @@
     if (audioCtx.state === "suspended") {
       audioCtx.resume();
     }
+    updateLatencyBadge();
     return audioCtx;
   }
 
@@ -132,6 +150,16 @@
     compressor.attack.value = 0.005;
     compressor.release.value = 0.15;
 
+    // Safety Limiter to prevent clipping/distortion at high voice boosts
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -1;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.05;
+
+    const masterGainNode = ctx.createGain();
+
     const analyserMid = ctx.createAnalyser();
     const analyserSide = ctx.createAnalyser();
     analyserMid.fftSize = 256;
@@ -173,7 +201,9 @@
     outR.connect(merger, 0, 1);
 
     merger.connect(compressor);
-    compressor.connect(wetGain);
+    compressor.connect(limiter);
+    limiter.connect(masterGainNode);
+    masterGainNode.connect(wetGain);
     wetGain.connect(ctx.destination);
 
     return {
@@ -184,6 +214,7 @@
       voiceGainNode,
       musicGainNode,
       compressor,
+      masterGainNode,
       analyserMid,
       analyserSide
     };
@@ -202,6 +233,8 @@
     dsp.compressor.ratio.setTargetAtTime(ratio, now, tc);
     dsp.compressor.threshold.setTargetAtTime(ratio > 1.2 ? -24 : 0, now, tc);
 
+    dsp.masterGainNode.gain.setTargetAtTime(state.masterGain ?? 1.0, now, tc);
+
     dsp.dryGain.gain.setTargetAtTime(state.bypass ? 1 : 0, now, tc);
     dsp.wetGain.gain.setTargetAtTime(state.bypass ? 0 : 1, now, tc);
   }
@@ -211,12 +244,14 @@
     els.musicGain.value = state.musicGain;
     els.clarityDb.value = state.clarityDb;
     els.compressorRatio.value = state.compressorRatio;
+    if (els.masterGain) els.masterGain.value = state.masterGain ?? 1.0;
 
     els.voiceGainOut.textContent = `${Math.round(state.voiceGain * 100)}%`;
     els.musicGainOut.textContent = `${Math.round(state.musicGain * 100)}%`;
     els.clarityDbOut.textContent = `${state.clarityDb > 0 ? "+" : ""}${state.clarityDb} dB`;
     els.compressorRatioOut.textContent =
       state.compressorRatio <= 1 ? "1:1 (Off)" : `${state.compressorRatio}:1`;
+    if (els.masterGainOut) els.masterGainOut.textContent = `${Math.round((state.masterGain ?? 1.0) * 100)}%`;
 
     els.bypassBtn.setAttribute("aria-pressed", String(state.bypass));
     applyDspParams();
@@ -252,6 +287,25 @@
     clearActivePreset();
     setState({ compressorRatio: parseFloat(e.target.value) });
   });
+  if (els.masterGain) {
+    els.masterGain.addEventListener("input", (e) => {
+      clearActivePreset();
+      setState({ masterGain: parseFloat(e.target.value) });
+    });
+  }
+  if (els.muteSfxBtn) {
+    els.muteSfxBtn.addEventListener("click", () => {
+      ensureAudioContext();
+      clearActivePreset();
+      setState({ musicGain: 0, voiceGain: Math.max(1.2, state.voiceGain) });
+    });
+  }
+  if (els.restoreMixBtn) {
+    els.restoreMixBtn.addEventListener("click", () => {
+      ensureAudioContext();
+      selectPreset("default");
+    });
+  }
 
   els.bypassBtn.addEventListener("click", () => {
     ensureAudioContext();
@@ -300,6 +354,7 @@
 
     demoRunning = true;
     els.demoBtn.textContent = "⏹ Parar Cena Demo";
+    setSourceStatus("🟢 Cena Demo Ativa");
 
     const triggerScenePulse = () => {
       if (!demoRunning) return;
@@ -367,13 +422,26 @@
         video: true,
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       });
+      if (stream.getAudioTracks().length === 0) {
+        stream.getTracks().forEach((t) => t.stop());
+        if (els.sourceHint) {
+          els.sourceHint.textContent = "⚠️ Nenhum áudio detectado na aba. Marque 'Compartilhar áudio da guia' ao selecionar.";
+        }
+        return;
+      }
       if (currentSourceNode) {
         try { currentSourceNode.disconnect(); } catch (_) {}
       }
       currentSourceNode = ctx.createMediaStreamSource(stream);
       currentSourceNode.connect(dsp.input);
+      setSourceStatus("🟢 Streaming / Aba Conectada");
+      stream.getAudioTracks()[0].addEventListener("ended", () => {
+        setSourceStatus("⚪ Aguardando mídia");
+      });
     } catch (err) {
-      alert("Não foi possível capturar a aba. Certifique-se de marcar 'Compartilhar áudio da guia'.");
+      if (els.sourceHint) {
+        els.sourceHint.textContent = "⚠️ Captura cancelada ou não suportada neste navegador.";
+      }
     }
   });
 
@@ -392,11 +460,19 @@
       mediaElementSource = ctx.createMediaElementSource(els.localVideo);
       mediaElementSource.connect(dsp.input);
     }
+    setSourceStatus(`🟢 Arquivo: ${file.name}`);
     els.localVideo.play().catch(() => {});
   });
 
+  let wsReconnectDelay = 2000;
+  let wsReconnectTimer = null;
+
   // WebSocket Client for Remote Receiver Sync
   function connectWebSocket() {
+    if (wsReconnectTimer) {
+      clearTimeout(wsReconnectTimer);
+      wsReconnectTimer = null;
+    }
     const host = location.hostname || "localhost";
     const url = `ws://${host}:8765`;
     els.wsUrlText.textContent = url;
@@ -408,6 +484,7 @@
     }
 
     ws.addEventListener("open", () => {
+      wsReconnectDelay = 2000;
       els.wsStatus.classList.remove("status-offline");
       els.wsStatus.classList.add("status-online");
       els.wsStatus.innerHTML = `<i class="dot"></i> Conectado`;
@@ -426,6 +503,8 @@
       els.wsStatus.classList.remove("status-online");
       els.wsStatus.classList.add("status-offline");
       els.wsStatus.innerHTML = `<i class="dot"></i> Local DSP`;
+      wsReconnectTimer = setTimeout(connectWebSocket, wsReconnectDelay);
+      wsReconnectDelay = Math.min(5000, Math.round(wsReconnectDelay * 1.5));
     });
   }
 

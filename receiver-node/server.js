@@ -24,6 +24,7 @@ let currentState = {
   musicGain: 1.0,
   clarityDb: 0,
   compressorRatio: 1,
+  masterGain: 1.0,
   bypass: false
 };
 
@@ -94,6 +95,12 @@ function decodeWsFrames(buffer, onMessage) {
 
     if (opcode === 0x8) {
       return { remaining: Buffer.alloc(0), closed: true };
+    }
+    if (opcode === 0x9) {
+      // Reply to WebSocket ping with pong (0x8A)
+      onMessage(null, true);
+      offset += totalLen;
+      continue;
     }
 
     const dataStart = offset + headerLen + maskLen;
@@ -175,7 +182,11 @@ wsServer.on("upgrade", (req, socket) => {
   let rxBuffer = Buffer.alloc(0);
   socket.on("data", (chunk) => {
     rxBuffer = Buffer.concat([rxBuffer, chunk]);
-    const result = decodeWsFrames(rxBuffer, (text) => {
+    const result = decodeWsFrames(rxBuffer, (text, isPing = false) => {
+      if (isPing) {
+        socket.write(Buffer.from([0x8a, 0x00]));
+        return;
+      }
       try {
         const msg = JSON.parse(text);
         if (msg.type === "SET_PARAMS" && msg.payload) {

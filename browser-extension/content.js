@@ -4,12 +4,14 @@
   let audioCtx = null;
   let dsp = null;
   const hookedElements = new WeakSet();
+  let hookedCount = 0;
 
   let params = {
     voiceGain: 1.0,
     musicGain: 1.0,
     clarityDb: 0,
     compressorRatio: 1,
+    masterGain: 1.0,
     bypass: false
   };
 
@@ -63,6 +65,15 @@
     compressor.attack.value = 0.005;
     compressor.release.value = 0.15;
 
+    const limiter = audioCtx.createDynamicsCompressor();
+    limiter.threshold.value = -1;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.05;
+
+    const masterGainNode = audioCtx.createGain();
+
     input.connect(dryGain);
     dryGain.connect(audioCtx.destination);
 
@@ -93,10 +104,12 @@
     outL.connect(merger, 0, 0);
     outR.connect(merger, 0, 1);
     merger.connect(compressor);
-    compressor.connect(wetGain);
+    compressor.connect(limiter);
+    limiter.connect(masterGainNode);
+    masterGainNode.connect(wetGain);
     wetGain.connect(audioCtx.destination);
 
-    dsp = { input, dryGain, wetGain, clarityFilter, voiceGainNode, musicGainNode, compressor };
+    dsp = { input, dryGain, wetGain, clarityFilter, voiceGainNode, musicGainNode, compressor, masterGainNode };
     applyParams();
   }
 
@@ -112,6 +125,7 @@
     const ratio = Math.max(1, params.compressorRatio);
     dsp.compressor.ratio.setTargetAtTime(ratio, now, tc);
     dsp.compressor.threshold.setTargetAtTime(ratio > 1.2 ? -24 : 0, now, tc);
+    dsp.masterGainNode.gain.setTargetAtTime(params.masterGain ?? 1.0, now, tc);
 
     dsp.dryGain.gain.setTargetAtTime(params.bypass ? 1 : 0, now, tc);
     dsp.wetGain.gain.setTargetAtTime(params.bypass ? 0 : 1, now, tc);
@@ -127,8 +141,16 @@
         const src = audioCtx.createMediaElementSource(el);
         src.connect(dsp.input);
         hookedElements.add(el);
+        hookedCount += 1;
       } catch (_) {}
     });
+  }
+
+  // Auto-hook dynamically loaded streaming players
+  document.addEventListener("play", hookMediaElements, true);
+  if (typeof MutationObserver !== "undefined" && document.body) {
+    const observer = new MutationObserver(() => hookMediaElements());
+    observer.observe(document.body, { childList: true, subtree: true });
   }
 
   if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
@@ -137,7 +159,10 @@
         params = { ...params, ...msg.payload };
         hookMediaElements();
         applyParams();
-        sendResponse({ ok: true });
+        sendResponse({ ok: true, hookedCount });
+      } else if (msg && msg.type === "VOX_GET_STATUS") {
+        hookMediaElements();
+        sendResponse({ ok: true, hookedCount });
       }
     });
   }

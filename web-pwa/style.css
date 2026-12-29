@@ -289,6 +289,30 @@ input[type="range"]::-moz-range-thumb {
 .legend-voice { color: var(--accent); }
 .legend-sfx { color: var(--sfx); }
 
+.quick-actions-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.media-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.media-pill {
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--surface-border);
+  color: #cbd5e1;
+}
+
 #audioCanvas {
   width: 100%;
   height: 150px;

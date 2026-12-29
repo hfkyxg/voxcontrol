@@ -488,11 +488,11 @@
         const params = sender.getParameters();
         if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
         if (track.kind === "video") {
-          params.degradationPreference = "maintain-resolution";
-          params.encodings[0].maxBitrate = 12000000;
-          params.encodings[0].maxFramerate = 60;
+          params.degradationPreference = "balanced";
+          params.encodings[0].maxBitrate = 4500000;
+          params.encodings[0].maxFramerate = 30;
         } else if (track.kind === "audio") {
-          params.encodings[0].maxBitrate = 256000;
+          params.encodings[0].maxBitrate = 160000;
         }
         sender.setParameters(params).catch(() => {});
       } catch (_) {}
@@ -514,9 +514,8 @@
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(broadcasterId, pc);
     pc.ontrack = (e) => {
-      if (e.receiver) {
-        if ("playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0;
-        if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0;
+      if (e.receiver && "playoutDelayHint" in e.receiver) {
+        e.receiver.playoutDelayHint = 0.04;
       }
       if (e.streams && e.streams[0]) {
         isViewerMode = true;
@@ -873,9 +872,12 @@
     });
   }
   if (els.fsFitBtn) {
+    let fitMode = 0;
     els.fsFitBtn.addEventListener("click", () => {
-      const isCover = els.videoContainer.classList.toggle("fit-cover");
-      els.fsFitBtn.textContent = isCover ? "Ajustar" : "Preencher";
+      fitMode = (fitMode + 1) % 3;
+      els.videoContainer.classList.toggle("fit-cover", fitMode === 1);
+      els.videoContainer.classList.toggle("fit-zoom", fitMode === 2);
+      els.fsFitBtn.textContent = fitMode === 0 ? "Preencher" : fitMode === 1 ? "Zoom Cinema" : "Ajustar";
     });
   }
 
@@ -992,9 +994,9 @@
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
-          width: { ideal: 3840 },
-          height: { ideal: 2160 },
-          frameRate: { ideal: 60, max: 60 },
+          width: { ideal: 1920, max: 1920 },
+          height: { ideal: 1080, max: 1080 },
+          frameRate: { ideal: 30, max: 60 },
           displaySurface: "browser"
         },
         audio: {
@@ -1028,7 +1030,7 @@
       els.videoContainer.classList.remove("hidden");
       els.localVideo.play().catch(() => {});
 
-      els.activeSourceBadge.textContent = "Streaming Conectado";
+      els.activeSourceBadge.textContent = "Streaming Conectado (use Tela Cheia na aba para só o filme)";
       notifyConnectedViewers();
       stream.getAudioTracks()[0].addEventListener("ended", () => {
         els.activeSourceBadge.textContent = "Aguardando mídia";
@@ -1292,11 +1294,11 @@
         const params = sender.getParameters();
         if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
         if (track.kind === "video") {
-          params.degradationPreference = "maintain-resolution";
-          params.encodings[0].maxBitrate = 12000000;
-          params.encodings[0].maxFramerate = 60;
+          params.degradationPreference = "balanced";
+          params.encodings[0].maxBitrate = 4500000;
+          params.encodings[0].maxFramerate = 30;
         } else if (track.kind === "audio") {
-          params.encodings[0].maxBitrate = 256000;
+          params.encodings[0].maxBitrate = 160000;
         }
         sender.setParameters(params).catch(() => {});
       } catch (_) {}
@@ -1318,9 +1320,8 @@
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(broadcasterId, pc);
     pc.ontrack = (e) => {
-      if (e.receiver) {
-        if ("playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0;
-        if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0;
+      if (e.receiver && "playoutDelayHint" in e.receiver) {
+        e.receiver.playoutDelayHint = 0.04;
       }
       if (e.streams && e.streams[0]) {
         isViewerMode = true;

@@ -515,6 +515,11 @@ input[type="range"]::-moz-range-thumb {
   object-fit: cover;
 }
 
+.video-container.is-fullscreen.fit-zoom video {
+  object-fit: cover;
+  transform: scale(1.22);
+}
+
 .video-container.is-fullscreen .fs-enter-btn,
 .video-container:fullscreen .fs-enter-btn,
 .video-container:-webkit-full-screen .fs-enter-btn {

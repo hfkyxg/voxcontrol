@@ -26,12 +26,27 @@ let currentState = {
   clarityDb: 0,
   trebleDb: 0,
   compressorRatio: 1,
+  highpassHz: 20,
+  stereoWidth: 1.0,
+  syncDelayMs: 0,
   pan: 0,
   masterGain: 1.0,
   bypass: false
 };
 
 const wsClients = new Set();
+const deviceRegistry = new Map();
+
+function getDevicesList() {
+  return Array.from(deviceRegistry.values());
+}
+
+function broadcastDevicesList() {
+  const frame = encodeWsText(JSON.stringify({ type: "DEVICES_LIST", devices: getDevicesList() }));
+  for (const sock of wsClients) {
+    if (!sock.destroyed) sock.write(frame);
+  }
+}
 
 function buildStateSync() {
   return JSON.stringify({
@@ -64,12 +79,15 @@ function encodeWsText(text) {
   return Buffer.concat([header, payload]);
 }
 
-function broadcastState(excludeSocket = null) {
+function broadcastState(excludeSocket = null, targetDeviceId = "all") {
   const frame = encodeWsText(buildStateSync());
   for (const sock of wsClients) {
-    if (sock !== excludeSocket && !sock.destroyed) {
-      sock.write(frame);
+    if (sock === excludeSocket || sock.destroyed) continue;
+    if (targetDeviceId && targetDeviceId !== "all") {
+      const info = deviceRegistry.get(sock);
+      if (!info || info.id !== targetDeviceId) continue;
     }
+    sock.write(frame);
   }
 }
 
@@ -133,6 +151,12 @@ const httpServer = http.createServer((req, res) => {
   if (urlPath === "/api/health") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ status: "ok", device: "VoxControl Receiver (Node)", clients: wsClients.size, state: currentState }));
+    return;
+  }
+
+  if (urlPath === "/api/devices") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ devices: getDevicesList() }));
     return;
   }
 
@@ -205,9 +229,16 @@ wsServer.on("upgrade", (req, socket) => {
       }
       try {
         const msg = JSON.parse(text);
-        if (msg.type === "SET_PARAMS" && msg.payload) {
+        if (msg.type === "REGISTER_DEVICE" && msg.payload) {
+          deviceRegistry.set(socket, {
+            id: String(msg.payload.id || `dev-${wsClients.size}`),
+            name: String(msg.payload.name || "Dispositivo"),
+            kind: String(msg.payload.kind || "PC")
+          });
+          broadcastDevicesList();
+        } else if (msg.type === "SET_PARAMS" && msg.payload) {
           currentState = { ...currentState, ...msg.payload };
-          broadcastState(socket);
+          broadcastState(socket, msg.targetDeviceId || "all");
         }
       } catch (_) {}
     });
@@ -220,9 +251,14 @@ wsServer.on("upgrade", (req, socket) => {
 
   socket.on("close", () => {
     wsClients.delete(socket);
+    deviceRegistry.delete(socket);
     broadcastState();
+    broadcastDevicesList();
   });
-  socket.on("error", () => wsClients.delete(socket));
+  socket.on("error", () => {
+    wsClients.delete(socket);
+    deviceRegistry.delete(socket);
+  });
 });
 
 function getLanIp() {

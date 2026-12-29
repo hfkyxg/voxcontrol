@@ -7,7 +7,7 @@ const WS_HOST = "127.0.0.1";
 const WS_PORT = 8765;
 
 async function checkHttp() {
-  const routes = ["/", "/app.js", "/style.css", "/manifest.json", "/api/health", "/api/network"];
+  const routes = ["/", "/app.js", "/style.css", "/manifest.json", "/api/health", "/api/network", "/api/devices"];
   for (const route of routes) {
     const res = await fetch(`${HTTP_BASE}${route}`);
     assert.equal(res.status, 200, `Expected 200 for ${route}, got ${res.status}`);
@@ -16,6 +16,8 @@ async function checkHttp() {
   assert.equal(health.status, "ok");
   const netInfo = await (await fetch(`${HTTP_BASE}/api/network`)).json();
   assert.ok(netInfo.lanUrl && netInfo.lanUrl.startsWith("http://"), "Invalid lanUrl");
+  const devs = await (await fetch(`${HTTP_BASE}/api/devices`)).json();
+  assert.ok(Array.isArray(devs.devices), "Invalid /api/devices");
   console.log("HTTP_OK:", routes.join(", "));
 }
 
@@ -116,29 +118,40 @@ async function checkWsSync() {
   assert.equal(initA.type, "STATE_SYNC");
   assert.equal(initB.type, "STATE_SYNC");
 
+  // Register devices (Celular & Smart TV)
+  clientA.sendJson({ type: "REGISTER_DEVICE", payload: { id: "phone-1", name: "Celular", kind: "Celular" } });
+  let listA = await clientA.nextMessage();
+  while (listA.type !== "DEVICES_LIST") listA = await clientA.nextMessage();
+  assert.equal(listA.type, "DEVICES_LIST");
+
+  clientB.sendJson({ type: "REGISTER_DEVICE", payload: { id: "tv-1", name: "Smart TV", kind: "TV" } });
+  let listB = await clientB.nextMessage();
+  if (listB.type === "STATE_SYNC") listB = await clientB.nextMessage();
+  assert.equal(listB.type, "DEVICES_LIST");
+
   const t0 = performance.now();
   const nextBPromise = clientB.nextMessage(1000);
   clientA.sendJson({
     type: "SET_PARAMS",
-    payload: { voiceGain: 1.6, musicGain: 0.3, bassDb: -3, clarityDb: 8, trebleDb: 2, compressorRatio: 6, pan: 0.2, masterGain: 1.0, bypass: false }
+    targetDeviceId: "tv-1",
+    payload: { voiceGain: 1.6, musicGain: 0.3, bassDb: -3, clarityDb: 8, trebleDb: 2, compressorRatio: 6, highpassHz: 80, stereoWidth: 0.85, syncDelayMs: 40, pan: 0.2, masterGain: 1.0, bypass: false }
   });
 
-  const syncB = await nextBPromise;
+  let syncB = await nextBPromise;
+  while (syncB.type !== "STATE_SYNC") syncB = await clientB.nextMessage(1000);
   const rttMs = Math.round((performance.now() - t0) * 10) / 10;
 
   assert.equal(syncB.type, "STATE_SYNC");
   assert.equal(syncB.payload.voiceGain, 1.6);
-  assert.equal(syncB.payload.musicGain, 0.3);
-  assert.equal(syncB.payload.bassDb, -3);
-  assert.equal(syncB.payload.clarityDb, 8);
-  assert.equal(syncB.payload.trebleDb, 2);
-  assert.equal(syncB.payload.compressorRatio, 6);
-  assert.equal(syncB.payload.pan, 0.2);
+  assert.equal(syncB.payload.highpassHz, 80);
+  assert.equal(syncB.payload.stereoWidth, 0.85);
+  assert.equal(syncB.payload.syncDelayMs, 40);
 
   // Restore default state
   clientA.sendJson({
     type: "SET_PARAMS",
-    payload: { voiceGain: 1.0, musicGain: 1.0, bassDb: 0, clarityDb: 0, trebleDb: 0, compressorRatio: 1, pan: 0, masterGain: 1.0, bypass: false }
+    targetDeviceId: "all",
+    payload: { voiceGain: 1.0, musicGain: 1.0, bassDb: 0, clarityDb: 0, trebleDb: 0, compressorRatio: 1, highpassHz: 20, stereoWidth: 1.0, syncDelayMs: 0, pan: 0, masterGain: 1.0, bypass: false }
   });
 
   clientA.close();

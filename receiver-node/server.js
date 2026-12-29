@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "../web-pwa");
+const STATE_FILE = path.join(__dirname, "state.json");
 const HTTP_PORT = Number(process.env.PORT || 8080);
 const WS_PORT = Number(process.env.WS_PORT || 8765);
 
@@ -23,9 +24,24 @@ let currentState = {
   voiceGain: 1.0,
   sfxGain: 1.0,
   musicGain: 1.0,
+  masterGain: 1.0,
   nightMode: false,
+  activePreset: "default",
   bypass: false
 };
+
+try {
+  if (fs.existsSync(STATE_FILE)) {
+    const saved = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    currentState = { ...currentState, ...saved };
+  }
+} catch (_) {}
+
+function saveStateToDisk() {
+  try {
+    fs.writeFileSync(STATE_FILE, JSON.stringify(currentState, null, 2), "utf8");
+  } catch (_) {}
+}
 
 const wsClients = new Set();
 const deviceRegistry = new Map();
@@ -231,6 +247,7 @@ wsServer.on("upgrade", (req, socket) => {
           broadcastDevicesList();
         } else if (msg.type === "SET_PARAMS" && msg.payload) {
           currentState = { ...currentState, ...msg.payload };
+          saveStateToDisk();
           broadcastState(socket, msg.targetDeviceId || "all");
         }
       } catch (_) {}

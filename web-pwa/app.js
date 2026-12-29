@@ -5,10 +5,10 @@
   const DEVICE_KEY = "voxcontrol_device_identity_v1";
 
   const PRESETS = {
-    default: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, masterGain: 1.0, nightMode: false, bypass: false },
-    voice: { voiceGain: 2.6, sfxGain: 0.15, musicGain: 0.2, masterGain: 1.2, nightMode: false, bypass: false },
-    night: { voiceGain: 1.8, sfxGain: 0.25, musicGain: 0.45, masterGain: 1.0, nightMode: true, bypass: false },
-    cinema: { voiceGain: 1.35, sfxGain: 1.3, musicGain: 1.15, masterGain: 1.05, nightMode: false, bypass: false }
+    default: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, masterGain: 1.0, nightMode: false, activePreset: "default", bypass: false },
+    voice: { voiceGain: 2.8, sfxGain: 0.05, musicGain: 0.1, masterGain: 1.15, nightMode: false, activePreset: "voice", bypass: false },
+    night: { voiceGain: 1.8, sfxGain: 0.2, musicGain: 0.4, masterGain: 0.95, nightMode: true, activePreset: "night", bypass: false },
+    cinema: { voiceGain: 1.2, sfxGain: 1.65, musicGain: 1.4, masterGain: 1.1, nightMode: false, activePreset: "cinema", bypass: false }
   };
 
   let state = loadState();
@@ -92,7 +92,7 @@
     };
   }
 
-  async function ensureAudioContext() {
+  function ensureAudioContext() {
     if (!audioCtx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       try {
@@ -100,31 +100,10 @@
       } catch (_) {
         audioCtx = new AudioCtx({ latencyHint: "interactive" });
       }
+      dsp = build3StemDsp(audioCtx);
+      applyDspParams();
     }
-    if (!dsp && !audioInitPromise) {
-      audioInitPromise = (async () => {
-        if (audioCtx.audioWorklet) {
-          try {
-            await audioCtx.audioWorklet.addModule("dsp-processor.js");
-            const input = audioCtx.createGain();
-            workletNode = new AudioWorkletNode(audioCtx, "vox-stem-processor", {
-              numberOfInputs: 1,
-              numberOfOutputs: 1,
-              outputChannelCount: [2]
-            });
-            input.connect(workletNode);
-            workletNode.connect(audioCtx.destination);
-            dsp = { input, isWorklet: true };
-            applyDspParams();
-            return;
-          } catch (_) {}
-        }
-        dsp = build3StemDsp(audioCtx);
-        applyDspParams();
-      })();
-    }
-    if (audioInitPromise) await audioInitPromise;
-    if (audioCtx.state === "suspended") await audioCtx.resume();
+    if (audioCtx.state === "suspended") audioCtx.resume();
     const ms = Math.round(((audioCtx.baseLatency || 0.004) + (audioCtx.outputLatency || 0.004)) * 1000);
     els.latencyBadge.textContent = `~${Math.max(3, ms)} ms`;
     return audioCtx;
@@ -160,30 +139,30 @@
     sideR.gain.value = -0.5;
     const sideSum = ctx.createGain();
 
-    // Stem 1: VOZ (Mid band-limited 250 Hz - 4.2 kHz + 2.8 kHz presence)
+    // Stem 1: VOZ (Mid band-limited 300 Hz - 3.4 kHz + 2.5 kHz presence)
     const voiceHp = ctx.createBiquadFilter();
     voiceHp.type = "highpass";
-    voiceHp.frequency.value = 250;
+    voiceHp.frequency.value = 300;
 
     const voiceLp = ctx.createBiquadFilter();
     voiceLp.type = "lowpass";
-    voiceLp.frequency.value = 4200;
+    voiceLp.frequency.value = 3400;
 
     const voicePresence = ctx.createBiquadFilter();
     voicePresence.type = "peaking";
-    voicePresence.frequency.value = 2800;
+    voicePresence.frequency.value = 2500;
     voicePresence.Q.value = 1.0;
 
     const voiceGainNode = ctx.createGain();
 
-    // Stem 2: EFEITOS / SFX (Sub-bass < 220 Hz + High transients > 4.5 kHz)
+    // Stem 2: EFEITOS / SFX (Sub-bass < 200 Hz + High transients > 4.0 kHz)
     const sfxLowLp = ctx.createBiquadFilter();
     sfxLowLp.type = "lowpass";
-    sfxLowLp.frequency.value = 220;
+    sfxLowLp.frequency.value = 200;
 
     const sfxHighHp = ctx.createBiquadFilter();
     sfxHighHp.type = "highpass";
-    sfxHighHp.frequency.value = 4500;
+    sfxHighHp.frequency.value = 4000;
 
     const sfxLowGain = ctx.createGain();
     const sfxHighGain = ctx.createGain();
@@ -217,6 +196,8 @@
     limiter.ratio.value = 20;
     limiter.attack.value = 0.001;
     limiter.release.value = 0.05;
+
+    const masterGainNode = ctx.createGain();
 
     // Dry
     input.connect(dryGain);
@@ -266,7 +247,8 @@
 
     merger.connect(compressor);
     compressor.connect(limiter);
-    limiter.connect(wetGain);
+    limiter.connect(masterGainNode);
+    masterGainNode.connect(wetGain);
     wetGain.connect(ctx.destination);
 
     return {
@@ -278,7 +260,8 @@
       sfxLowGain,
       sfxHighGain,
       musicGainNode,
-      compressor
+      compressor,
+      masterGainNode
     };
   }
 
@@ -287,24 +270,15 @@
     const now = audioCtx.currentTime;
     const tc = 0.015;
 
-    if (dsp.isWorklet && workletNode) {
-      workletNode.parameters.get("voiceGain").setTargetAtTime(state.voiceGain, now, tc);
-      workletNode.parameters.get("sfxGain").setTargetAtTime(state.sfxGain, now, tc);
-      workletNode.parameters.get("musicGain").setTargetAtTime(state.musicGain, now, tc);
-      workletNode.parameters.get("masterGain").setTargetAtTime(state.masterGain ?? 1.0, now, tc);
-      workletNode.parameters.get("nightMode").setTargetAtTime(state.nightMode ? 1 : 0, now, tc);
-      workletNode.parameters.get("bypass").setTargetAtTime(state.bypass ? 1 : 0, now, 0.008);
-      return;
-    }
-
     dsp.voiceGainNode.gain.setTargetAtTime(state.voiceGain, now, tc);
-    dsp.voicePresence.gain.setTargetAtTime(state.voiceGain > 1.05 ? 3.5 : 0, now, tc);
+    dsp.voicePresence.gain.setTargetAtTime(state.voiceGain > 1.05 ? 6.0 : 0, now, tc);
     dsp.sfxLowGain.gain.setTargetAtTime(state.sfxGain, now, tc);
     dsp.sfxHighGain.gain.setTargetAtTime(state.sfxGain, now, tc);
     dsp.musicGainNode.gain.setTargetAtTime(state.musicGain, now, tc);
+    dsp.masterGainNode.gain.setTargetAtTime(state.masterGain ?? 1.0, now, tc);
 
-    dsp.compressor.ratio.setTargetAtTime(state.nightMode ? 8 : 1, now, tc);
-    dsp.compressor.threshold.setTargetAtTime(state.nightMode ? -24 : 0, now, tc);
+    dsp.compressor.ratio.setTargetAtTime(state.nightMode ? 12 : 1, now, tc);
+    dsp.compressor.threshold.setTargetAtTime(state.nightMode ? -30 : 0, now, tc);
 
     dsp.dryGain.gain.cancelScheduledValues(now);
     dsp.wetGain.gain.cancelScheduledValues(now);
@@ -327,6 +301,7 @@
     if (els.masterGainOut) els.masterGainOut.textContent = `${Math.round((state.masterGain ?? 1.0) * 100)}%`;
 
     els.bypassBtn.setAttribute("aria-pressed", String(state.bypass));
+    els.presetBtns.forEach((b) => b.classList.toggle("active", b.dataset.preset === state.activePreset));
     applyDspParams();
     saveState();
   }
@@ -349,6 +324,7 @@
   }
 
   function clearActivePreset() {
+    state.activePreset = null;
     els.presetBtns.forEach((b) => b.classList.remove("active"));
   }
 
@@ -581,7 +557,9 @@
         vTrack.contentHint = "motion";
       }
       activeStream = stream;
-      currentSourceNode = ctx.createMediaStreamSource(stream);
+      // Route audio-only MediaStream into Web Audio so Chrome never stalls
+      const audioOnlyStream = new MediaStream(stream.getAudioTracks());
+      currentSourceNode = ctx.createMediaStreamSource(audioOnlyStream);
       currentSourceNode.connect(dsp.input);
 
       // Display captured tab video in player (muted so only AudioWorklet outputs sound)

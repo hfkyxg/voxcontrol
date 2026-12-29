@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>VoxControl</title>
+  <style>
+    body {
+      width: 300px;
+      margin: 0;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b0f19;
+      color: #f8fafc;
+    }
+    h1 { font-size: 1rem; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+    .presets { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+    .preset-btn {
+      flex: 1 1 80px;
+      padding: 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(148,163,184,0.2);
+      background: rgba(255,255,255,0.06);
+      color: #f8fafc;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .preset-btn.active { border-color: #38bdf8; background: rgba(56,189,248,0.2); }
+    .row { margin-bottom: 10px; }
+    .row label { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 4px; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; }
+    .bypass-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(148,163,184,0.3);
+      background: transparent;
+      color: #f8fafc;
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+    .bypass-btn[aria-pressed="true"] { border-color: #ef4444; color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <h1>
+    <span>VoxControl</span>
+    <button id="bypassBtn" class="bypass-btn" type="button" aria-pressed="false">Bypass</button>
+  </h1>
+
+  <div class="presets">
+    <button class="preset-btn" data-preset="default" type="button">Padrão</button>
+    <button class="preset-btn" data-preset="voice" type="button">Priorizar Voz</button>
+    <button class="preset-btn" data-preset="night" type="button">Modo Noturno</button>
+  </div>
+
+  <div class="row">
+    <label><span>🗣️ Voz / Diálogos</span><strong id="voiceOut">100%</strong></label>
+    <input id="voiceGain" type="range" min="0" max="2" step="0.05" value="1" />
+  </div>
+  <div class="row">
+    <label><span>🎵 Música &amp; Efeitos</span><strong id="musicOut">100%</strong></label>
+    <input id="musicGain" type="range" min="0" max="2" step="0.05" value="1" />
+  </div>
+  <div class="row">
+    <label><span>✨ Clareza Vocal</span><strong id="clarityOut">0 dB</strong></label>
+    <input id="clarityDb" type="range" min="-6" max="12" step="0.5" value="0" />
+  </div>
+  <div class="row">
+    <label><span>🌙 Compressão</span><strong id="compOut">1:1</strong></label>
+    <input id="compressorRatio" type="range" min="1" max="12" step="0.5" value="1" />
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

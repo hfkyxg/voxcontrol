@@ -1,0 +1,152 @@
+(() => {
+  "use strict";
+
+  let audioCtx = null;
+  let dsp = null;
+  const hookedElements = new WeakSet();
+
+  let params = {
+    voiceGain: 1.0,
+    musicGain: 1.0,
+    clarityDb: 0,
+    compressorRatio: 1,
+    bypass: false
+  };
+
+  function ensureDsp() {
+    if (audioCtx) {
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    audioCtx = new AudioCtx({ latencyHint: "interactive" });
+    const input = audioCtx.createGain();
+    const dryGain = audioCtx.createGain();
+    const wetGain = audioCtx.createGain();
+
+    const splitter = audioCtx.createChannelSplitter(2);
+    const merger = audioCtx.createChannelMerger(2);
+
+    const midL = audioCtx.createGain();
+    const midR = audioCtx.createGain();
+    midL.gain.value = 0.5;
+    midR.gain.value = 0.5;
+    const midSum = audioCtx.createGain();
+
+    const sideL = audioCtx.createGain();
+    const sideR = audioCtx.createGain();
+    sideL.gain.value = 0.5;
+    sideR.gain.value = -0.5;
+    const sideSum = audioCtx.createGain();
+
+    const highpass = audioCtx.createBiquadFilter();
+    highpass.type = "highpass";
+    highpass.frequency.value = 80;
+
+    const clarityFilter = audioCtx.createBiquadFilter();
+    clarityFilter.type = "peaking";
+    clarityFilter.frequency.value = 3000;
+    clarityFilter.Q.value = 1.2;
+
+    const voiceGainNode = audioCtx.createGain();
+    const musicGainNode = audioCtx.createGain();
+
+    const outL = audioCtx.createGain();
+    const outR = audioCtx.createGain();
+    const sideInvert = audioCtx.createGain();
+    sideInvert.gain.value = -1;
+
+    const compressor = audioCtx.createDynamicsCompressor();
+    compressor.knee.value = 18;
+    compressor.attack.value = 0.005;
+    compressor.release.value = 0.15;
+
+    input.connect(dryGain);
+    dryGain.connect(audioCtx.destination);
+
+    input.connect(splitter);
+    splitter.connect(midL, 0);
+    splitter.connect(midR, 1);
+    midL.connect(midSum);
+    midR.connect(midSum);
+
+    splitter.connect(sideL, 0);
+    splitter.connect(sideR, 1);
+    sideL.connect(sideSum);
+    sideR.connect(sideSum);
+
+    midSum.connect(highpass);
+    highpass.connect(clarityFilter);
+    clarityFilter.connect(voiceGainNode);
+
+    sideSum.connect(musicGainNode);
+
+    voiceGainNode.connect(outL);
+    musicGainNode.connect(outL);
+
+    voiceGainNode.connect(outR);
+    musicGainNode.connect(sideInvert);
+    sideInvert.connect(outR);
+
+    outL.connect(merger, 0, 0);
+    outR.connect(merger, 0, 1);
+    merger.connect(compressor);
+    compressor.connect(wetGain);
+    wetGain.connect(audioCtx.destination);
+
+    dsp = { input, dryGain, wetGain, clarityFilter, voiceGainNode, musicGainNode, compressor };
+    applyParams();
+  }
+
+  function applyParams() {
+    if (!audioCtx || !dsp) return;
+    const now = audioCtx.currentTime;
+    const tc = 0.02;
+
+    dsp.voiceGainNode.gain.setTargetAtTime(params.voiceGain, now, tc);
+    dsp.musicGainNode.gain.setTargetAtTime(params.musicGain, now, tc);
+    dsp.clarityFilter.gain.setTargetAtTime(params.clarityDb, now, tc);
+
+    const ratio = Math.max(1, params.compressorRatio);
+    dsp.compressor.ratio.setTargetAtTime(ratio, now, tc);
+    dsp.compressor.threshold.setTargetAtTime(ratio > 1.2 ? -24 : 0, now, tc);
+
+    dsp.dryGain.gain.setTargetAtTime(params.bypass ? 1 : 0, now, tc);
+    dsp.wetGain.gain.setTargetAtTime(params.bypass ? 0 : 1, now, tc);
+  }
+
+  function hookMediaElements() {
+    const mediaEls = document.querySelectorAll("video, audio");
+    mediaEls.forEach((el) => {
+      if (hookedElements.has(el)) return;
+      try {
+        ensureDsp();
+        if (!audioCtx || !dsp) return;
+        const src = audioCtx.createMediaElementSource(el);
+        src.connect(dsp.input);
+        hookedElements.add(el);
+      } catch (_) {}
+    });
+  }
+
+  if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg && msg.type === "VOX_SET_PARAMS" && msg.payload) {
+        params = { ...params, ...msg.payload };
+        hookMediaElements();
+        applyParams();
+        sendResponse({ ok: true });
+      }
+    });
+  }
+
+  if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+    chrome.storage.local.get(["voxParams"], (res) => {
+      if (res && res.voxParams) {
+        params = { ...params, ...res.voxParams };
+      }
+    });
+  }
+})();

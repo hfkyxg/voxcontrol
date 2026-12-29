@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "VoxControl — Mixer de Voz e Efeitos",
+  "version": "1.0.0",
+  "description": "Controle independente de diálogos, música e efeitos sonoros em qualquer plataforma de streaming.",
+  "permissions": ["activeTab", "storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "VoxControl"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -239,24 +239,9 @@
     sideInvert.gain.value = -1;
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.knee.value = 18;
-    compressor.attack.value = 0.005;
-    compressor.release.value = 0.15;
-
-    // Always-on Broadcast Loudness Leveler (prevents sudden loud volume spikes)
-    const leveler = ctx.createDynamicsCompressor();
-    leveler.threshold.value = -14;
-    leveler.knee.value = 12;
-    leveler.ratio.value = 6;
-    leveler.attack.value = 0.003;
-    leveler.release.value = 0.12;
-
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -2;
-    limiter.knee.value = 0;
-    limiter.ratio.value = 20;
-    limiter.attack.value = 0.001;
-    limiter.release.value = 0.05;
+    compressor.knee.value = 12;
+    compressor.attack.value = 0.002;
+    compressor.release.value = 0.1;
 
     const masterGainNode = ctx.createGain();
     const localSpeakerGain = ctx.createGain();
@@ -296,7 +281,7 @@
     outL.connect(merger, 0, 0);
     outR.connect(merger, 0, 1);
 
-    merger.connect(compressor).connect(leveler).connect(limiter).connect(masterGainNode).connect(wetGain);
+    merger.connect(compressor).connect(masterGainNode).connect(wetGain);
     wetGain.connect(localSpeakerGain);
     localSpeakerGain.connect(ctx.destination);
     wetGain.connect(streamDest);
@@ -316,8 +301,8 @@
     dsp.musicGainNode.gain.setTargetAtTime(state.musicGain, now, tc);
     dsp.masterGainNode.gain.setTargetAtTime(state.masterGain ?? 1.0, now, tc);
 
-    dsp.compressor.ratio.setTargetAtTime(state.nightMode ? 12 : 1, now, tc);
-    dsp.compressor.threshold.setTargetAtTime(state.nightMode ? -30 : 0, now, tc);
+    dsp.compressor.ratio.setTargetAtTime(state.nightMode ? 12 : 4, now, tc);
+    dsp.compressor.threshold.setTargetAtTime(state.nightMode ? -28 : -12, now, tc);
 
     dsp.dryGain.gain.cancelScheduledValues(now);
     dsp.wetGain.gain.cancelScheduledValues(now);
@@ -337,9 +322,11 @@
     if (vid) {
       if (paused) {
         vid.pause();
+        vid.muted = true;
         if (vid.srcObject && audioCtx && audioCtx.state === "running") audioCtx.suspend();
         if (activeStream) activeStream.getTracks().forEach((t) => { t.enabled = false; });
       } else {
+        vid.muted = isViewerMode ? ((state.audioOutputMode || "both") === "pc") : Boolean(activeStream);
         if (vid.srcObject || vid.src) vid.play().catch(() => {});
         if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
         if (activeStream) activeStream.getTracks().forEach((t) => { t.enabled = true; });
@@ -876,7 +863,6 @@
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(broadcasterId, pc);
     pc.ontrack = (e) => {
-      if (e.receiver && "playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0.015;
       if (e.streams && e.streams[0]) {
         isViewerMode = true;
         els.localVideo.setAttribute("playsinline", "");

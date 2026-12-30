@@ -1018,7 +1018,57 @@
           list.forEach((d) => {
             const row = document.createElement("div");
             row.className = "device-item";
-            row.innerHTML = `<span>${d.label} (${d.ip})</span><span>Wi-Fi</span>`;
+            row.style.flexDirection = "column";
+            row.style.alignItems = "stretch";
+            row.style.gap = "8px";
+
+            const top = document.createElement("div");
+            top.style.display = "flex";
+            top.style.justifyContent = "space-between";
+            const title = document.createElement("span");
+            title.textContent = `${d.label} (${d.ip})`;
+            const tag = document.createElement("span");
+            tag.textContent = d.controlUrl ? "Volume UPnP" : "Wi-Fi";
+            top.appendChild(title);
+            top.appendChild(tag);
+            row.appendChild(top);
+
+            if (d.controlUrl) {
+              const ctrlRow = document.createElement("div");
+              ctrlRow.style.display = "flex";
+              ctrlRow.style.alignItems = "center";
+              ctrlRow.style.gap = "8px";
+              const slider = document.createElement("input");
+              slider.type = "range";
+              slider.min = "0";
+              slider.max = "100";
+              slider.value = "50";
+              slider.style.flex = "1";
+              slider.addEventListener("input", () => {
+                fetch("/api/upnp/volume", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ controlUrl: d.controlUrl, volume: Number(slider.value) })
+                }).catch(() => {});
+              });
+              const muteBtn = document.createElement("button");
+              muteBtn.type = "button";
+              muteBtn.className = "btn-pill";
+              muteBtn.textContent = "Mutar";
+              let muted = false;
+              muteBtn.addEventListener("click", () => {
+                muted = !muted;
+                muteBtn.textContent = muted ? "Desmutar" : "Mutar";
+                fetch("/api/upnp/volume", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ controlUrl: d.controlUrl, mute: muted })
+                }).catch(() => {});
+              });
+              ctrlRow.appendChild(slider);
+              ctrlRow.appendChild(muteBtn);
+              row.appendChild(ctrlRow);
+            }
             els.castLanDevices.appendChild(row);
           });
         }

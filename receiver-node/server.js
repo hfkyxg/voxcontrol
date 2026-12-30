@@ -246,9 +246,36 @@ function decodeWsFrames(buffer, onMessage) {
   return { remaining: buffer.subarray(offset), closed: false };
 }
 
+function isPrivateLanHost(hostname) {
+  return /^(127\.0\.0\.1|localhost|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname);
+}
+
+async function fetchUpnpInfo(locationUrl, fallbackLabel, ip) {
+  try {
+    const u = new URL(locationUrl);
+    if (!isPrivateLanHost(u.hostname)) return { ip, label: fallbackLabel, controlUrl: "" };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 900);
+    const res = await fetch(locationUrl, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return { ip, label: fallbackLabel, controlUrl: "" };
+    const xml = await res.text();
+    const nameMatch = xml.match(/<friendlyName>([^<]+)<\/friendlyName>/i);
+    const rcMatch = xml.match(/RenderingControl[\s\S]*?<controlURL>([^<]+)<\/controlURL>/i);
+    const controlUrl = rcMatch ? new URL(rcMatch[1].trim(), u.origin).toString() : "";
+    return {
+      ip,
+      label: sanitizeText(nameMatch ? nameMatch[1] : fallbackLabel, 36) || fallbackLabel,
+      controlUrl
+    };
+  } catch (_) {
+    return { ip, label: fallbackLabel, controlUrl: "" };
+  }
+}
+
 function discoverLanDevices(timeoutMs = 1400) {
   return new Promise((resolve) => {
-    const found = new Map();
+    const rawFound = new Map();
     let socket;
     try {
       socket = dgram.createSocket({ type: "udp4", reuseAddr: true });
@@ -268,10 +295,12 @@ function discoverLanDevices(timeoutMs = 1400) {
     socket.on("message", (buf, rinfo) => {
       const text = buf.toString("utf8");
       const serverMatch = text.match(/^SERVER:\s*(.+)$/im);
+      const locMatch = text.match(/^LOCATION:\s*(.+)$/im);
       const server = serverMatch ? serverMatch[1].trim() : "Dispositivo UPnP/DLNA";
-      if (!found.has(rinfo.address)) {
-        found.set(rinfo.address, {
+      if (!rawFound.has(rinfo.address)) {
+        rawFound.set(rinfo.address, {
           ip: rinfo.address,
+          location: locMatch ? locMatch[1].trim() : "",
           label: sanitizeText(server.split("/")[0], 36) || "TV / UPnP"
         });
       }
@@ -279,7 +308,7 @@ function discoverLanDevices(timeoutMs = 1400) {
 
     socket.on("error", () => {
       try { socket.close(); } catch (_) {}
-      resolve(Array.from(found.values()));
+      resolve(Array.from(rawFound.values()));
     });
 
     socket.bind(0, () => {
@@ -289,9 +318,14 @@ function discoverLanDevices(timeoutMs = 1400) {
       } catch (_) {}
     });
 
-    setTimeout(() => {
+    setTimeout(async () => {
       try { socket.close(); } catch (_) {}
-      resolve(Array.from(found.values()));
+      const enriched = await Promise.all(
+        Array.from(rawFound.values()).map((d) =>
+          d.location ? fetchUpnpInfo(d.location, d.label, d.ip) : Promise.resolve({ ip: d.ip, label: d.label, controlUrl: "" })
+        )
+      );
+      resolve(enriched);
     }, timeoutMs);
   });
 }
@@ -391,6 +425,47 @@ const httpServer = http.createServer((req, res) => {
   if (urlPath === "/api/devices") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ room: room.id, devices: getDevicesList(room) }));
+    return;
+  }
+
+  if (urlPath === "/api/upnp/volume" && req.method === "POST") {
+    let body = "";
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_HTTP_BODY) { res.writeHead(413); res.end("Payload Too Large"); req.destroy(); return; }
+      body += chunk;
+    });
+    req.on("end", async () => {
+      if (size > MAX_HTTP_BODY) return;
+      try {
+        const { controlUrl, volume, mute } = JSON.parse(body || "{}");
+        const u = new URL(String(controlUrl || ""));
+        if (!isPrivateLanHost(u.hostname)) {
+          res.writeHead(403);
+          res.end("Forbidden");
+          return;
+        }
+        const isMute = typeof mute === "boolean";
+        const action = isMute ? "SetMute" : "SetVolume";
+        const soapBody = isMute
+          ? `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:SetMute xmlns:u="urn:schemas-upnp-org:service:RenderingControl:1"><InstanceID>0</InstanceID><Channel>Master</Channel><DesiredMute>${mute ? 1 : 0}</DesiredMute></u:SetMute></s:Body></s:Envelope>`
+          : `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:SetVolume xmlns:u="urn:schemas-upnp-org:service:RenderingControl:1"><InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>${Math.round(clampNum(volume, 0, 100, 50))}</DesiredVolume></u:SetVolume></s:Body></s:Envelope>`;
+        await fetch(u.toString(), {
+          method: "POST",
+          headers: {
+            "Content-Type": 'text/xml; charset="utf-8"',
+            SOAPACTION: `"urn:schemas-upnp-org:service:RenderingControl:1#${action}"`
+          },
+          body: soapBody
+        });
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: true }));
+      } catch (_) {
+        res.writeHead(400);
+        res.end("UPnP Error");
+      }
+    });
     return;
   }
 

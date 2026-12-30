@@ -513,6 +513,7 @@
   }
 
   if (els.localVideo) {
+    els.localVideo.disablePictureInPicture = false;
     const syncPlayLabel = () => {
       const paused = els.localVideo.paused;
       if (els.playPauseBtn) els.playPauseBtn.textContent = paused ? "Continuar" : "Pausar";

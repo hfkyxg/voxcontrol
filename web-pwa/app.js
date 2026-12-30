@@ -33,6 +33,10 @@
     pipBtn: document.getElementById("pipBtn"),
     fullscreenBtn: document.getElementById("fullscreenBtn"),
     fsEnhanceBtn: document.getElementById("fsEnhanceBtn"),
+    fsMuteBtn: document.getElementById("fsMuteBtn"),
+    fsLockBtn: document.getElementById("fsLockBtn"),
+    muteBtn: document.getElementById("muteBtn"),
+    restartBtn: document.getElementById("restartBtn"),
     fsFitBtn: document.getElementById("fsFitBtn"),
     fsExitBtn: document.getElementById("fsExitBtn"),
     fsSeekBackBtn: document.getElementById("fsSeekBackBtn"),
@@ -568,6 +572,29 @@
   if (els.fsSeekFwdBtn) els.fsSeekFwdBtn.addEventListener("click", () => sendMediaControl("seek", 10));
   if (els.skipIntroBtn) els.skipIntroBtn.addEventListener("click", () => sendMediaControl("skipIntro", 85));
   if (els.fsSkipIntroBtn) els.fsSkipIntroBtn.addEventListener("click", () => sendMediaControl("skipIntro", 85));
+  let lastMasterGain = 1.0;
+  function toggleMute() {
+    ensureAudioContext();
+    if ((state.masterGain ?? 1.0) > 0.01) {
+      lastMasterGain = state.masterGain ?? 1.0;
+      setState({ masterGain: 0 });
+      showToast("Áudio mutado");
+    } else {
+      setState({ masterGain: lastMasterGain || 1.0 });
+      showToast("Áudio restaurado");
+    }
+  }
+  if (els.muteBtn) els.muteBtn.addEventListener("click", toggleMute);
+  if (els.fsMuteBtn) els.fsMuteBtn.addEventListener("click", toggleMute);
+  if (els.restartBtn) els.restartBtn.addEventListener("click", () => { sendMediaControl("seekTo", 0); showToast("Reiniciado"); });
+  if (els.fsLockBtn) {
+    els.fsLockBtn.addEventListener("click", () => {
+      const locked = els.videoContainer.classList.toggle("fs-locked");
+      els.fsLockBtn.textContent = locked ? "Destravar" : "Travar";
+      showToast(locked ? "Tela travada" : "Tela destravada");
+    });
+  }
+
   if (els.speedBtn) {
     const speeds = [1.0, 1.25, 1.5, 2.0, 0.75];
     els.speedBtn.addEventListener("click", () => {
@@ -830,8 +857,12 @@
           params.encodings[0].maxBitrate = 8000000;
           params.encodings[0].maxFramerate = 30;
           params.encodings[0].scaleResolutionDownBy = 1.0;
+          params.encodings[0].priority = "high";
+          params.encodings[0].networkPriority = "high";
         } else if (sender.track.kind === "audio") {
           params.encodings[0].maxBitrate = 192000;
+          params.encodings[0].priority = "high";
+          params.encodings[0].networkPriority = "high";
         }
         sender.setParameters(params).catch(() => {});
       } catch (_) {}
@@ -845,7 +876,7 @@
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(broadcasterId, pc);
     pc.ontrack = (e) => {
-      if (e.receiver && "playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0.04;
+      if (e.receiver && "playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0.015;
       if (e.streams && e.streams[0]) {
         isViewerMode = true;
         els.localVideo.setAttribute("playsinline", "");

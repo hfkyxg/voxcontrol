@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <title>VoxControl</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
   <main class="app-shell">
@@ -127,6 +127,8 @@
                 <button class="out-btn" data-out="pc" type="button">PC</button>
                 <button class="out-btn active" data-out="both" type="button">Ambos</button>
               </div>
+              <button id="fsMuteBtn" class="btn-pill" type="button">Mutar</button>
+              <button id="fsLockBtn" class="btn-pill" type="button">Travar</button>
               <button id="fsEnhanceBtn" class="btn-pill" type="button" aria-pressed="true">Realce HD</button>
               <button id="fsFitBtn" class="btn-pill" type="button">Preencher</button>
               <button id="fsExitBtn" class="btn-pill" type="button">✕ Sair</button>
@@ -161,6 +163,8 @@
         <button id="playPauseBtn" class="btn-secondary" type="button" style="display:flex;align-items:center;justify-content:center;gap:6px;"></button>
         <button id="seekFwdBtn" class="btn-secondary" type="button">+10s</button>
         <button id="speedBtn" class="btn-secondary" type="button">1.0x</button>
+        <button id="muteBtn" class="btn-secondary" type="button">Mutar</button>
+        <button id="restartBtn" class="btn-secondary" type="button">Início</button>
         <button id="pipBtn" class="btn-secondary" type="button">Flutuar</button>
         <button id="fullscreenBtn" class="btn-secondary" type="button">Tela Cheia</button>
       </div>
@@ -266,6 +270,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

@@ -589,6 +589,12 @@ input[type="range"]::-moz-range-thumb {
   pointer-events: none;
 }
 
+.video-container.fs-locked .fs-center-controls,
+.video-container.fs-locked .fs-bottom-bar,
+.video-container.fs-locked .fs-top-actions > :not(#fsLockBtn) {
+  display: none !important;
+}
+
 .fs-top-bar {
   display: flex;
   flex-wrap: wrap;

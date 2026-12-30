@@ -450,13 +450,18 @@
     const vid = els.localVideo;
     if (!vid) return;
     if (action === "togglePlay") {
-      if (vid.paused) {
+      const shouldPlay = vid.paused;
+      if (shouldPlay) {
         vid.play().catch(() => {});
         if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        if (activeStream) activeStream.getTracks().forEach((t) => { t.enabled = true; });
       } else {
         vid.pause();
         if (vid.srcObject && audioCtx && audioCtx.state === "running") audioCtx.suspend();
+        if (activeStream) activeStream.getTracks().forEach((t) => { t.enabled = false; });
       }
+      if (els.playPauseBtn) els.playPauseBtn.textContent = shouldPlay ? "Pausar" : "Continuar";
+      if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.textContent = shouldPlay ? "⏸" : "▶";
     } else if (action === "seek") {
       if (!vid.srcObject && !Number.isNaN(vid.duration) && vid.duration > 0) {
         vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + value));
@@ -542,16 +547,27 @@
   ["mousemove", "touchstart"].forEach((evt) => els.videoContainer.addEventListener(evt, showFsHud, { passive: true }));
 
   function enterFullscreen() {
+    document.body.classList.add("fs-active");
     els.videoContainer.classList.add("is-fullscreen");
-    if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    if (els.videoContainer.requestFullscreen) {
+      els.videoContainer.requestFullscreen().catch(() => {
+        if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+      });
+    } else if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
     showFsHud();
   }
   function exitFullscreen() {
+    document.body.classList.remove("fs-active");
     els.videoContainer.classList.remove("is-fullscreen");
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
   document.addEventListener("fullscreenchange", () => {
-    if (!document.fullscreenElement) els.videoContainer.classList.remove("is-fullscreen");
+    if (!document.fullscreenElement) {
+      document.body.classList.remove("fs-active");
+      els.videoContainer.classList.remove("is-fullscreen");
+    }
     showFsHud();
   });
 

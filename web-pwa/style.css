@@ -205,6 +205,11 @@ button:active {
   padding: 16px;
 }
 
+body.fs-active .card {
+  backdrop-filter: none !important;
+  transform: none !important;
+}
+
 .mixer-card {
   display: flex;
   flex-direction: column;

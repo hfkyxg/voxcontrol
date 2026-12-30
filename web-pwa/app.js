@@ -27,6 +27,7 @@
     presetBtns: document.querySelectorAll(".preset-btn"),
     demoBtn: document.getElementById("demoBtn"),
     watchLiveBtn: document.getElementById("watchLiveBtn"),
+    captureAudioInBtn: document.getElementById("captureAudioInBtn"),
     captureTabBtn: document.getElementById("captureTabBtn"),
     localFileInput: document.getElementById("localFileInput"),
     videoContainer: document.getElementById("videoContainer"),
@@ -787,6 +788,27 @@
     triggerPulse();
     demoInterval = setInterval(triggerPulse, 1100);
   });
+
+  if (els.captureAudioInBtn) {
+    els.captureAudioInBtn.addEventListener("click", async () => {
+      const ctx = ensureAudioContext();
+      stopActiveMediaSources();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, sampleRate: 48000 }
+        });
+        isViewerMode = false;
+        activeStream = stream;
+        currentSourceNode = ctx.createMediaStreamSource(stream);
+        currentSourceNode.connect(dsp.input);
+        els.activeSourceBadge.textContent = "Áudio da TV Conectado (BT / Cabo)";
+        notifyConnectedViewers();
+        showToast("Áudio da TV conectado");
+      } catch (_) {
+        showToast("Permita o microfone/entrada de áudio");
+      }
+    });
+  }
 
   els.captureTabBtn.addEventListener("click", async () => {
     const ctx = ensureAudioContext();

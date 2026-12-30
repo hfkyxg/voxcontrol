@@ -1041,6 +1041,27 @@
       row.appendChild(ctrlRow);
     }
 
+    if (d.protocol === "roku") {
+      const rokuRow = document.createElement("div");
+      rokuRow.style.display = "flex";
+      rokuRow.style.gap = "6px";
+      [["Vol -", "VolumeDown"], ["Vol +", "VolumeUp"], ["Mutar", "VolumeMute"], ["Play", "Play"]].forEach(([lbl, key]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn-pill";
+        b.textContent = lbl;
+        b.addEventListener("click", () => {
+          fetch("/api/tv/command", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ip: d.ip, protocol: "roku", key })
+          }).catch(() => {});
+        });
+        rokuRow.appendChild(b);
+      });
+      row.appendChild(rokuRow);
+    }
+
     const actions = document.createElement("div");
     actions.style.display = "flex";
     actions.style.gap = "6px";

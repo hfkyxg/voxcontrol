@@ -297,11 +297,14 @@ async function probeSubnetTvs(lanIp) {
   if (parts.length !== 4 || lanIp === "127.0.0.1") return [];
   const prefix = parts.slice(0, 3).join(".");
   const targets = [
-    { port: 8008, label: "Android TV / Chromecast" },
-    { port: 8001, label: "Samsung Smart TV" },
-    { port: 3000, label: "LG WebOS TV" },
-    { port: 8060, label: "Roku TV" },
-    { port: 5555, label: "TV Box Android" }
+    { port: 8008, label: "Android TV / Chromecast", protocol: "cast" },
+    { port: 5555, label: "TV Box Android / Fire Stick", protocol: "adb" },
+    { port: 8001, label: "Samsung Smart TV", protocol: "samsung" },
+    { port: 3000, label: "LG WebOS Smart TV", protocol: "webos" },
+    { port: 8060, label: "Roku TV", protocol: "roku" },
+    { port: 7000, label: "Apple TV / AirPlay", protocol: "airplay" },
+    { port: 1925, label: "Philips Smart TV", protocol: "philips" },
+    { port: 50000, label: "Sony Bravia TV", protocol: "sony" }
   ];
   const found = [];
   const batch = [];
@@ -317,7 +320,7 @@ async function probeSubnetTvs(lanIp) {
               const info = await fetchUpnpInfo(`http://${ip}:8008/ssdp/device-desc.xml`, t.label, ip);
               label = info.label;
             }
-            found.push({ ip, label, controlUrl: "" });
+            found.push({ ip, label, controlUrl: "", protocol: t.protocol });
             break;
           }
         }
@@ -495,6 +498,37 @@ const httpServer = http.createServer((req, res) => {
   if (urlPath === "/api/devices") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ room: room.id, devices: getDevicesList(room) }));
+    return;
+  }
+
+  if (urlPath === "/api/tv/command" && req.method === "POST") {
+    let body = "";
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_HTTP_BODY) { res.writeHead(413); res.end("Payload Too Large"); req.destroy(); return; }
+      body += chunk;
+    });
+    req.on("end", async () => {
+      if (size > MAX_HTTP_BODY) return;
+      try {
+        const { ip: tvIp, protocol, key } = JSON.parse(body || "{}");
+        if (!isPrivateLanHost(String(tvIp || ""))) {
+          res.writeHead(403);
+          res.end("Forbidden");
+          return;
+        }
+        const safeKey = sanitizeText(key, 24);
+        if (protocol === "roku" && ["VolumeUp", "VolumeDown", "VolumeMute", "Play"].includes(safeKey)) {
+          await fetch(`http://${tvIp}:8060/keypress/${safeKey}`, { method: "POST" });
+        }
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: true }));
+      } catch (_) {
+        res.writeHead(400);
+        res.end("TV Command Error");
+      }
+    });
     return;
   }
 

@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <title>VoxControl</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=14" />
+  <link rel="stylesheet" href="style.css?v=15" />
 </head>
 <body>
   <main class="app-shell">
@@ -262,6 +262,10 @@
         <div id="castLanDevices" class="devices-list">
           <div class="muted">Clique em Escanear Rede para buscar TVs...</div>
         </div>
+        <div style="display:flex;gap:6px;margin-top:4px;">
+          <input id="manualTvIp" class="text-input" type="text" placeholder="Ou digite o IP da TV Box (ex: 192.168.15.20)" style="flex:1;" />
+          <button id="addManualTvBtn" class="btn-secondary" type="button" style="flex:0 0 auto;min-height:34px;padding:6px 12px;">Adicionar</button>
+        </div>
       </div>
 
       <p class="muted" style="font-size:0.74rem;line-height:1.4;">
@@ -270,6 +274,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

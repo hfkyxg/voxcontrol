@@ -79,6 +79,8 @@
     nativeCastBtn: document.getElementById("nativeCastBtn"),
     castWebDevices: document.getElementById("castWebDevices"),
     castLanDevices: document.getElementById("castLanDevices"),
+    manualTvIp: document.getElementById("manualTvIp"),
+    addManualTvBtn: document.getElementById("addManualTvBtn"),
     connectBanner: document.getElementById("connectBanner"),
     connectBannerText: document.getElementById("connectBannerText"),
     acceptConnectBtn: document.getElementById("acceptConnectBtn"),
@@ -1079,6 +1081,21 @@
   if (els.castBtn) els.castBtn.addEventListener("click", () => { els.castModal.classList.remove("hidden"); scanNetworkDevices(); });
   if (els.closeCastBtn) els.closeCastBtn.addEventListener("click", () => els.castModal.classList.add("hidden"));
   if (els.scanLanBtn) els.scanLanBtn.addEventListener("click", scanNetworkDevices);
+  if (els.addManualTvBtn && els.manualTvIp) {
+    els.addManualTvBtn.addEventListener("click", () => {
+      const ip = els.manualTvIp.value.trim();
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
+        showToast("Digite um IP válido (ex: 192.168.15.20)");
+        return;
+      }
+      const row = document.createElement("div");
+      row.className = "device-item";
+      row.innerHTML = `<span>TV Box Manual (${ip})</span><span>Wi-Fi</span>`;
+      els.castLanDevices.appendChild(row);
+      els.manualTvIp.value = "";
+      showToast(`TV ${ip} adicionada`);
+    });
+  }
   if (els.nativeCastBtn) {
     els.nativeCastBtn.addEventListener("click", async () => {
       const vid = els.localVideo;

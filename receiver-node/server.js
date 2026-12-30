@@ -4,6 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import dgram from "node:dgram";
+import net from "node:net";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -273,6 +274,60 @@ async function fetchUpnpInfo(locationUrl, fallbackLabel, ip) {
   }
 }
 
+function probePort(ip, port, timeoutMs = 260) {
+  return new Promise((resolve) => {
+    const sock = new net.Socket();
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      try { sock.destroy(); } catch (_) {}
+      resolve(ok);
+    };
+    sock.setTimeout(timeoutMs);
+    sock.once("connect", () => finish(true));
+    sock.once("timeout", () => finish(false));
+    sock.once("error", () => finish(false));
+    sock.connect(port, ip);
+  });
+}
+
+async function probeSubnetTvs(lanIp) {
+  const parts = lanIp.split(".");
+  if (parts.length !== 4 || lanIp === "127.0.0.1") return [];
+  const prefix = parts.slice(0, 3).join(".");
+  const targets = [
+    { port: 8008, label: "Android TV / Chromecast" },
+    { port: 8001, label: "Samsung Smart TV" },
+    { port: 3000, label: "LG WebOS TV" },
+    { port: 8060, label: "Roku TV" },
+    { port: 5555, label: "TV Box Android" }
+  ];
+  const found = [];
+  const batch = [];
+  for (let i = 1; i <= 254; i++) {
+    const ip = `${prefix}.${i}`;
+    if (ip === lanIp) continue;
+    batch.push(
+      (async () => {
+        for (const t of targets) {
+          if (await probePort(ip, t.port, 240)) {
+            let label = t.label;
+            if (t.port === 8008) {
+              const info = await fetchUpnpInfo(`http://${ip}:8008/ssdp/device-desc.xml`, t.label, ip);
+              label = info.label;
+            }
+            found.push({ ip, label, controlUrl: "" });
+            break;
+          }
+        }
+      })()
+    );
+  }
+  await Promise.all(batch);
+  return found;
+}
+
 function discoverLanDevices(timeoutMs = 1400) {
   return new Promise((resolve) => {
     const rawFound = new Map();
@@ -280,17 +335,15 @@ function discoverLanDevices(timeoutMs = 1400) {
     try {
       socket = dgram.createSocket({ type: "udp4", reuseAddr: true });
     } catch (_) {
-      resolve([]);
+      probeSubnetTvs(getLanIp()).then(resolve);
       return;
     }
 
-    const msg = Buffer.from(
-      "M-SEARCH * HTTP/1.1\r\n" +
-        "HOST: 239.255.255.250:1900\r\n" +
-        'MAN: "ssdp:discover"\r\n' +
-        "MX: 1\r\n" +
-        "ST: ssdp:all\r\n\r\n"
-    );
+    const targets = [
+      "ssdp:all",
+      "urn:dial-multiscreen-org:service:dial:1",
+      "urn:schemas-upnp-org:device:MediaRenderer:1"
+    ];
 
     socket.on("message", (buf, rinfo) => {
       const text = buf.toString("utf8");
@@ -308,24 +361,41 @@ function discoverLanDevices(timeoutMs = 1400) {
 
     socket.on("error", () => {
       try { socket.close(); } catch (_) {}
-      resolve(Array.from(rawFound.values()));
+      probeSubnetTvs(getLanIp()).then(resolve);
     });
 
     socket.bind(0, () => {
       try {
         socket.setMulticastTTL(2);
-        socket.send(msg, 0, msg.length, 1900, "239.255.255.250");
+        targets.forEach((st) => {
+          const msg = Buffer.from(
+            "M-SEARCH * HTTP/1.1\r\n" +
+              "HOST: 239.255.255.250:1900\r\n" +
+              'MAN: "ssdp:discover"\r\n' +
+              "MX: 1\r\n" +
+              `ST: ${st}\r\n\r\n`
+          );
+          socket.send(msg, 0, msg.length, 1900, "239.255.255.250");
+        });
       } catch (_) {}
     });
 
     setTimeout(async () => {
       try { socket.close(); } catch (_) {}
-      const enriched = await Promise.all(
-        Array.from(rawFound.values()).map((d) =>
-          d.location ? fetchUpnpInfo(d.location, d.label, d.ip) : Promise.resolve({ ip: d.ip, label: d.label, controlUrl: "" })
-        )
-      );
-      resolve(enriched);
+      const [ssdpEnriched, subnetHits] = await Promise.all([
+        Promise.all(
+          Array.from(rawFound.values()).map((d) =>
+            d.location ? fetchUpnpInfo(d.location, d.label, d.ip) : Promise.resolve({ ip: d.ip, label: d.label, controlUrl: "" })
+          )
+        ),
+        probeSubnetTvs(getLanIp())
+      ]);
+      const merged = new Map();
+      ssdpEnriched.forEach((d) => merged.set(d.ip, d));
+      subnetHits.forEach((d) => {
+        if (!merged.has(d.ip)) merged.set(d.ip, d);
+      });
+      resolve(Array.from(merged.values()));
     }, timeoutMs);
   });
 }

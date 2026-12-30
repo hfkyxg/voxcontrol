@@ -806,7 +806,7 @@
         els.localVideo.autoplay = true;
         els.localVideo.srcObject = e.streams[0];
         els.localVideo.muted = (state.audioOutputMode || "both") === "pc";
-        els.localVideo.controls = true;
+        els.localVideo.controls = false;
         els.videoContainer.classList.remove("hidden");
         switchTab("media");
         els.localVideo.onloadedmetadata = () => {

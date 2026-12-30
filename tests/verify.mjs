@@ -24,6 +24,7 @@ async function checkHttp() {
   assert.equal(res0.headers.get("x-content-type-options"), "nosniff");
   assert.equal(res0.headers.get("x-frame-options"), "DENY");
   assert.ok(res0.headers.get("content-security-policy"), "Missing CSP header");
+  assert.ok((res0.headers.get("cache-control") || "").includes("no-store"), "Missing no-store Cache-Control");
 
   const clampRes = await (await fetch(`${HTTP_BASE}/api/state?room=sec_test`, {
     method: "POST",

@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="./assets/voxcontrol-hero.png" alt="VoxControl Interface OLED e Modo Cinema" width="100%" />
+<img src="./assets/voxcontrol-hero.png" alt="VoxControl Sapphire OLED Interface" width="100%" />
 
 </div>
 
@@ -44,13 +44,9 @@
 - **⚡ 4 Modos em 1 Toque:** `Equilibrado`, `Só Voz`, `Modo Noturno` (compressor 12:1) e `Cinema`.
 
 ### ⌨️ Atalhos de Teclado (Desktop)
-`1` Equilibrado · `2` Só Voz · `3` Modo Noturno · `4` Cinema · `B` Bypass (A/B) · `F` Tela Cheia · **Duplo clique** em qualquer slider reseta para `100%`.
+`1` Equilibrado · `2` Só Voz · `3` Modo Noturno · `4` Cinema · `B` Bypass (A/B) · `F` Tela Cheia · `Espaço` Play/Pause · `←`/`→` -10s/+10s · `↑`/`↓` Volume · **Duplo clique** em qualquer slider reseta para `100%`.
 
 ---
-
-<div align="center">
-  <img src="./assets/voxcontrol-multidevice.png" alt="Controle Multi-Dispositivo via Wi-Fi" width="88%" />
-</div>
 
 ## 🧠 Arquitetura em Tempo Real
 

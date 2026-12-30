@@ -40,6 +40,29 @@ async function checkHttp() {
   })).json();
   assert.equal(postRes.ok, true);
   assert.equal(postRes.state.voiceGain, 1.5);
+  const codeRes = await (await fetch(`${HTTP_BASE}/api/code?room=tv_sala`)).json();
+  assert.match(String(codeRes.code), /^\d{4}$/, "Expected 4-digit pairing code");
+  const joinRes = await (await fetch(`${HTTP_BASE}/api/code/join`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: codeRes.code })
+  })).json();
+  assert.equal(joinRes.room, "tv_sala");
+
+  const mediaRes = await (await fetch(`${HTTP_BASE}/api/media`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "play" })
+  })).json();
+  assert.equal(mediaRes.ok, true);
+
+  const upnpRes = await fetch(`${HTTP_BASE}/api/upnp/control`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ controlUrl: "http://8.8.8.8/ctl", action: "Play" })
+  });
+  assert.equal(upnpRes.status, 403, "Expected 403 for public IP SSRF check");
+
   console.log("HTTP_OK:", routes.join(", "));
 }
 
@@ -169,7 +192,7 @@ async function checkWsSync() {
   clientA.sendJson({
     type: "SET_PARAMS",
     targetDeviceId: "tv-1",
-    payload: { voiceGain: 1.65, sfxGain: 0.15, musicGain: 0.25, audioOutputMode: "phone", brightness: 1.2, playbackRate: 1.25, nightMode: false, bypass: false }
+    payload: { voiceGain: 1.65, sfxGain: 0.15, musicGain: 0.25, audioOutputMode: "phone", brightness: 1.2, playbackRate: 1.25, isPaused: true, nightMode: false, bypass: false }
   });
 
   let syncB = await nextBPromise;
@@ -181,6 +204,7 @@ async function checkWsSync() {
   assert.equal(syncB.payload.audioOutputMode, "phone");
   assert.equal(syncB.payload.brightness, 1.2);
   assert.equal(syncB.payload.playbackRate, 1.25);
+  assert.equal(syncB.payload.isPaused, true);
 
   // 5. MEDIA_CONTROL & WEBRTC_WATCH relay
   clientA.sendJson({ type: "MEDIA_CONTROL", action: "togglePlay", targetDeviceId: "tv-1" });
@@ -197,7 +221,7 @@ async function checkWsSync() {
   clientA.sendJson({
     type: "SET_PARAMS",
     targetDeviceId: "all",
-    payload: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, audioOutputMode: "both", brightness: 1.0, playbackRate: 1.0, nightMode: false, bypass: false }
+    payload: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, audioOutputMode: "both", brightness: 1.0, playbackRate: 1.0, isPaused: false, nightMode: false, bypass: false }
   });
 
   clientA.close();

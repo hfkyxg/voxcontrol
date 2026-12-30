@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <title>VoxControl</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=19" />
+  <link rel="stylesheet" href="style.css?v=20" />
 </head>
 <body>
   <main class="app-shell">
@@ -253,6 +253,17 @@
 
       <div class="modal-section">
         <div class="modal-row-head">
+          <span>Código da TV (4 Dígitos — Estilo YouTube)</span>
+          <strong id="myPairingCode" style="font-size:0.95rem;letter-spacing:0.15em;color:#38bdf8;">----</strong>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input id="joinCodeInput" class="text-input" type="text" maxlength="4" placeholder="Digite o código de 4 dígitos da TV" style="flex:1;" />
+          <button id="joinCodeBtn" class="btn-primary" type="button" style="flex:0 0 auto;min-height:34px;padding:6px 14px;">Conectar</button>
+        </div>
+      </div>
+
+      <div class="modal-section">
+        <div class="modal-row-head">
           <span>Dispositivos VoxControl Online</span>
           <button id="scanLanBtn" class="btn-link" type="button">Escanear Rede</button>
         </div>
@@ -279,6 +290,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=19"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>

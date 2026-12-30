@@ -184,7 +184,7 @@
       ws.addEventListener("message", async (event) => {
         try {
           const msg = JSON.parse(event.data);
-          const vid = document.querySelector("video");
+          const vid = Array.from(document.querySelectorAll("video")).find((v) => !v.paused && v.readyState > 0) || document.querySelector("video");
           if (msg.type === "MEDIA_CONTROL" && vid) {
             if (msg.action === "togglePlay") {
               if (vid.paused) vid.play().catch(() => {});

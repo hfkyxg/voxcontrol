@@ -80,6 +80,9 @@
     nativeCastBtn: document.getElementById("nativeCastBtn"),
     castWebDevices: document.getElementById("castWebDevices"),
     castLanDevices: document.getElementById("castLanDevices"),
+    myPairingCode: document.getElementById("myPairingCode"),
+    joinCodeInput: document.getElementById("joinCodeInput"),
+    joinCodeBtn: document.getElementById("joinCodeBtn"),
     manualTvIp: document.getElementById("manualTvIp"),
     addManualTvBtn: document.getElementById("addManualTvBtn"),
     connectBanner: document.getElementById("connectBanner"),
@@ -168,7 +171,7 @@
       applyDspParams();
       startDialogueDuckingLoop();
     }
-    if (audioCtx.state === "suspended") audioCtx.resume();
+    if (!state.isPaused && audioCtx.state === "suspended") audioCtx.resume();
     const ms = Math.round(((audioCtx.baseLatency || 0.004) + (audioCtx.outputLatency || 0.004)) * 1000);
     if (els.latencyBadge) els.latencyBadge.textContent = `~${Math.max(3, ms)} ms`;
     return audioCtx;
@@ -176,7 +179,7 @@
 
   ["touchstart", "click"].forEach((evt) => {
     window.addEventListener(evt, () => {
-      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      if (!state.isPaused && audioCtx && audioCtx.state === "suspended") audioCtx.resume();
     }, { passive: true });
   });
 
@@ -302,11 +305,12 @@
     const now = audioCtx.currentTime;
     const tc = 0.015;
 
+    const duck = (state.autoDuck ?? true) && !state.bypass ? currentDuck : 1.0;
     dsp.voiceGainNode.gain.setTargetAtTime(state.voiceGain, now, tc);
     dsp.voicePresence.gain.setTargetAtTime(state.voiceGain > 1.05 ? 6.0 : 0, now, tc);
-    dsp.sfxLowGain.gain.setTargetAtTime(state.sfxGain, now, tc);
-    dsp.sfxHighGain.gain.setTargetAtTime(state.sfxGain, now, tc);
-    dsp.musicGainNode.gain.setTargetAtTime(state.musicGain, now, tc);
+    dsp.sfxLowGain.gain.setTargetAtTime(state.sfxGain * duck, now, tc);
+    dsp.sfxHighGain.gain.setTargetAtTime(state.sfxGain * duck, now, tc);
+    dsp.musicGainNode.gain.setTargetAtTime(state.musicGain * duck, now, tc);
     dsp.masterGainNode.gain.setTargetAtTime(state.masterGain ?? 1.0, now, tc);
 
     dsp.compressor.ratio.setTargetAtTime(state.nightMode ? 12 : 4, now, tc);
@@ -331,7 +335,7 @@
       if (paused) {
         vid.pause();
         vid.muted = true;
-        if (vid.srcObject && audioCtx && audioCtx.state === "running") audioCtx.suspend();
+        if (audioCtx && audioCtx.state === "running") audioCtx.suspend();
         if (activeStream) activeStream.getTracks().forEach((t) => { t.enabled = false; });
       } else {
         vid.muted = isViewerMode ? ((state.audioOutputMode || "both") === "pc") : Boolean(activeStream);
@@ -344,23 +348,24 @@
     if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.innerHTML = paused ? SVG_PLAY : SVG_PAUSE;
   }
 
+  let currentDuck = 1.0;
   let duckTimer = null;
   function startDialogueDuckingLoop() {
     if (duckTimer || !dsp || !dsp.voiceAnalyser) return;
     const buf = new Float32Array(dsp.voiceAnalyser.fftSize);
     duckTimer = setInterval(() => {
       if (!audioCtx || audioCtx.state !== "running" || !dsp) return;
-      if (!(state.autoDuck ?? true) || state.bypass) return;
+      if (!(state.autoDuck ?? true) || state.bypass) { currentDuck = 1.0; return; }
       dsp.voiceAnalyser.getFloatTimeDomainData(buf);
       let sum = 0;
       for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
       const rms = Math.sqrt(sum / buf.length);
-      const duck = rms > 0.018 ? 0.35 : 1.0;
+      currentDuck = rms > 0.018 ? 0.35 : 1.0;
       const now = audioCtx.currentTime;
-      const tc = duck < 1 ? 0.04 : 0.22;
-      dsp.sfxLowGain.gain.setTargetAtTime(state.sfxGain * duck, now, tc);
-      dsp.sfxHighGain.gain.setTargetAtTime(state.sfxGain * duck, now, tc);
-      dsp.musicGainNode.gain.setTargetAtTime(state.musicGain * duck, now, tc);
+      const tc = currentDuck < 1 ? 0.04 : 0.22;
+      dsp.sfxLowGain.gain.setTargetAtTime(state.sfxGain * currentDuck, now, tc);
+      dsp.sfxHighGain.gain.setTargetAtTime(state.sfxGain * currentDuck, now, tc);
+      dsp.musicGainNode.gain.setTargetAtTime(state.musicGain * currentDuck, now, tc);
     }, 50);
   }
 
@@ -1157,7 +1162,32 @@
     } catch (_) {}
   }
 
-  if (els.castBtn) els.castBtn.addEventListener("click", () => { els.castModal.classList.remove("hidden"); scanNetworkDevices(); });
+  if (els.castBtn) els.castBtn.addEventListener("click", () => {
+    els.castModal.classList.remove("hidden");
+    scanNetworkDevices();
+    fetch(`/api/code${ROOM_QS}`).then((r) => r.json()).then((d) => {
+      if (els.myPairingCode && d.code) els.myPairingCode.textContent = d.code;
+    }).catch(() => {});
+  });
+  if (els.joinCodeBtn && els.joinCodeInput) {
+    els.joinCodeBtn.addEventListener("click", async () => {
+      const code = els.joinCodeInput.value.trim();
+      if (!/^\d{4}$/.test(code)) { showToast("Digite o código de 4 dígitos"); return; }
+      try {
+        const res = await fetch("/api/code/join", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code })
+        });
+        const data = await res.json();
+        if (data.ok && data.room) {
+          location.search = data.room === "local" ? "" : `?room=${encodeURIComponent(data.room)}`;
+        } else {
+          showToast("Código inválido");
+        }
+      } catch (_) { showToast("Erro ao conectar"); }
+    });
+  }
   if (els.closeCastBtn) els.closeCastBtn.addEventListener("click", () => els.castModal.classList.add("hidden"));
   if (els.scanLanBtn) els.scanLanBtn.addEventListener("click", scanNetworkDevices);
   if (els.addManualTvBtn && els.manualTvIp) {

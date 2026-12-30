@@ -46,6 +46,20 @@ const DEFAULT_STATE = Object.freeze({
 
 const rooms = new Map();
 const ipRateMap = new Map();
+const pairingCodes = new Map();
+const roomCodes = new Map();
+
+function getOrCreatePairingCode(roomId) {
+  const id = sanitizeRoomId(roomId);
+  if (roomCodes.has(id)) return roomCodes.get(id);
+  let code;
+  do {
+    code = String(crypto.randomInt(1000, 10000));
+  } while (pairingCodes.has(code));
+  pairingCodes.set(code, id);
+  roomCodes.set(id, code);
+  return code;
+}
 
 function sanitizeRoomId(raw) {
   const s = String(raw || "local").trim();
@@ -264,11 +278,14 @@ async function fetchUpnpInfo(locationUrl, fallbackLabel, ip) {
     const xml = await res.text();
     const nameMatch = xml.match(/<friendlyName>([^<]+)<\/friendlyName>/i);
     const rcMatch = xml.match(/RenderingControl[\s\S]*?<controlURL>([^<]+)<\/controlURL>/i);
+    const avMatch = xml.match(/AVTransport:1[\s\S]*?<controlURL>([^<]+)<\/controlURL>/i);
     const controlUrl = rcMatch ? new URL(rcMatch[1].trim(), u.origin).toString() : "";
+    const avTransportUrl = avMatch ? new URL(avMatch[1].trim(), u.origin).toString() : "";
     return {
       ip,
       label: sanitizeText(nameMatch ? nameMatch[1] : fallbackLabel, 36) || fallbackLabel,
-      controlUrl
+      controlUrl,
+      avTransportUrl
     };
   } catch (_) {
     return { ip, label: fallbackLabel, controlUrl: "" };
@@ -603,6 +620,84 @@ const httpServer = http.createServer((req, res) => {
       } catch (_) {
         res.writeHead(400);
         res.end("UPnP Error");
+      }
+    });
+    return;
+  }
+
+  if (urlPath === "/api/upnp/control" && req.method === "POST") {
+    let body = "";
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_HTTP_BODY) { res.writeHead(413); res.end("Payload Too Large"); req.destroy(); return; }
+      body += chunk;
+    });
+    req.on("end", async () => {
+      if (size > MAX_HTTP_BODY) return;
+      try {
+        const { avTransportUrl, controlUrl, action } = JSON.parse(body || "{}");
+        const u = new URL(String(avTransportUrl || controlUrl || ""));
+        if (!isPrivateLanHost(u.hostname)) {
+          res.writeHead(403);
+          res.end("Forbidden");
+          return;
+        }
+        if (!["Play", "Pause", "Stop"].includes(action)) {
+          res.writeHead(400);
+          res.end("Invalid Action");
+          return;
+        }
+        const speedTag = action === "Play" ? "<Speed>1</Speed>" : "";
+        const soapBody = `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:${action} xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"><InstanceID>0</InstanceID>${speedTag}</u:${action}></s:Body></s:Envelope>`;
+        await fetch(u.toString(), {
+          method: "POST",
+          headers: {
+            "Content-Type": 'text/xml; charset="utf-8"',
+            SOAPACTION: `"urn:schemas-upnp-org:service:AVTransport:1#${action}"`
+          },
+          body: soapBody
+        });
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: true }));
+      } catch (_) {
+        res.writeHead(400);
+        res.end("UPnP Control Error");
+      }
+    });
+    return;
+  }
+
+  if (urlPath === "/api/code" && req.method === "GET") {
+    const code = getOrCreatePairingCode(room.id);
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ code, room: room.id }));
+    return;
+  }
+
+  if (urlPath === "/api/code/join" && req.method === "POST") {
+    let body = "";
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_HTTP_BODY) { res.writeHead(413); res.end("Payload Too Large"); req.destroy(); return; }
+      body += chunk;
+    });
+    req.on("end", () => {
+      if (size > MAX_HTTP_BODY) return;
+      try {
+        const { code } = JSON.parse(body || "{}");
+        const targetRoom = pairingCodes.get(String(code || "").trim());
+        if (!targetRoom) {
+          res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: "Invalid code" }));
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: true, room: targetRoom }));
+      } catch (_) {
+        res.writeHead(400);
+        res.end("Bad JSON");
       }
     });
     return;

@@ -9,7 +9,7 @@
   const PRESETS = {
     default: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, masterGain: 1.0, nightMode: false, activePreset: "default", bypass: false },
     voice: { voiceGain: 1.85, sfxGain: 0.1, musicGain: 0.1, masterGain: 1.0, nightMode: false, activePreset: "voice", bypass: false },
-    night: { voiceGain: 1.45, sfxGain: 0.2, musicGain: 0.35, masterGain: 0.9, nightMode: true, activePreset: "night", bypass: false },
+    night: { voiceGain: 1.65, sfxGain: 0.15, musicGain: 0.3, masterGain: 0.9, nightMode: true, activePreset: "night", bypass: false },
     cinema: { voiceGain: 1.15, sfxGain: 1.35, musicGain: 1.2, masterGain: 1.0, nightMode: false, activePreset: "cinema", bypass: false }
   };
 

@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <title>VoxControl</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body>
   <main class="app-shell">
@@ -137,6 +137,7 @@
             <button id="fsSeekBackBtn" class="fs-circle-btn" type="button" title="-10s">-10s</button>
             <button id="fsPlayPauseBtn" class="fs-circle-btn fs-play-big" type="button" title="Play / Pause"></button>
             <button id="fsSeekFwdBtn" class="fs-circle-btn" type="button" title="+10s">+10s</button>
+            <button id="fsSkipIntroBtn" class="btn-pill" type="button" style="background:rgba(255,255,255,0.14);">Pular Abertura</button>
           </div>
 
           <div class="fs-bottom-bar">
@@ -163,6 +164,7 @@
         <button id="pipBtn" class="btn-secondary" type="button">Flutuar</button>
         <button id="fullscreenBtn" class="btn-secondary" type="button">Tela Cheia</button>
       </div>
+      <button id="skipIntroBtn" class="btn-secondary" type="button" style="width:100%;margin-top:6px;">Pular Abertura (+85s)</button>
       <div class="stem-group" style="margin-top:10px;">
         <div class="stem-head">
           <label for="brightnessRange">Brilho</label>
@@ -264,6 +266,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

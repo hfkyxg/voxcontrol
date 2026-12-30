@@ -48,6 +48,8 @@
     seekBackBtn: document.getElementById("seekBackBtn"),
     playPauseBtn: document.getElementById("playPauseBtn"),
     seekFwdBtn: document.getElementById("seekFwdBtn"),
+    skipIntroBtn: document.getElementById("skipIntroBtn"),
+    fsSkipIntroBtn: document.getElementById("fsSkipIntroBtn"),
     speedBtn: document.getElementById("speedBtn"),
     brightnessRange: document.getElementById("brightnessRange"),
     brightnessOut: document.getElementById("brightnessOut"),
@@ -464,8 +466,8 @@
 
   // Playback Controls (Local Video + Live Stream + Remote Extension)
   function sendMediaControl(action, value = 0) {
-    if (action === "togglePlay") {
-      const nextPaused = !state.isPaused;
+    if (action === "togglePlay" || action === "pause" || action === "play") {
+      const nextPaused = action === "pause" ? true : action === "play" ? false : !state.isPaused;
       setState({ isPaused: nextPaused });
       const act = nextPaused ? "pause" : "play";
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -504,6 +506,11 @@
       if (!vid.srcObject && !Number.isNaN(vid.duration) && vid.duration > 0) {
         vid.currentTime = Math.max(0, Math.min(vid.duration, value));
       }
+    } else if (action === "skipIntro") {
+      if (!vid.srcObject && !Number.isNaN(vid.duration) && vid.duration > 0) {
+        vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + (value || 85)));
+      }
+      showToast("Abertura pulada (+85s)");
     }
   }
 
@@ -559,6 +566,8 @@
   if (els.fsSeekBackBtn) els.fsSeekBackBtn.addEventListener("click", () => sendMediaControl("seek", -10));
   if (els.seekFwdBtn) els.seekFwdBtn.addEventListener("click", () => sendMediaControl("seek", 10));
   if (els.fsSeekFwdBtn) els.fsSeekFwdBtn.addEventListener("click", () => sendMediaControl("seek", 10));
+  if (els.skipIntroBtn) els.skipIntroBtn.addEventListener("click", () => sendMediaControl("skipIntro", 85));
+  if (els.fsSkipIntroBtn) els.fsSkipIntroBtn.addEventListener("click", () => sendMediaControl("skipIntro", 85));
   if (els.speedBtn) {
     const speeds = [1.0, 1.25, 1.5, 2.0, 0.75];
     els.speedBtn.addEventListener("click", () => {

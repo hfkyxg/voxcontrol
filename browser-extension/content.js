@@ -197,6 +197,12 @@
               vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + (msg.value || 0)));
             } else if (msg.action === "seekTo" && !Number.isNaN(vid.duration)) {
               vid.currentTime = Math.max(0, Math.min(vid.duration, msg.value || 0));
+            } else if (msg.action === "skipIntro") {
+              const skipBtn = Array.from(document.querySelectorAll("button, a")).find((el) =>
+                /pular abertura|skip intro|pular intro/i.test(el.textContent || "")
+              );
+              if (skipBtn) skipBtn.click();
+              else if (!Number.isNaN(vid.duration)) vid.currentTime = Math.min(vid.duration, vid.currentTime + (msg.value || 85));
             }
           } else if (msg.type === "STATE_SYNC" && msg.payload) {
             if (vid && msg.payload.playbackRate) vid.playbackRate = msg.payload.playbackRate;

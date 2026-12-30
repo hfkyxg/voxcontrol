@@ -490,19 +490,12 @@
   function applyLocalMediaControl(action, value = 0) {
     const vid = els.localVideo;
     if (!vid) return;
-    if (action === "togglePlay") {
-      const shouldPlay = vid.paused;
-      if (shouldPlay) {
-        vid.play().catch(() => {});
-        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
-        if (activeStream) activeStream.getTracks().forEach((t) => { t.enabled = true; });
-      } else {
-        vid.pause();
-        if (vid.srcObject && audioCtx && audioCtx.state === "running") audioCtx.suspend();
-        if (activeStream) activeStream.getTracks().forEach((t) => { t.enabled = false; });
-      }
-      if (els.playPauseBtn) els.playPauseBtn.textContent = shouldPlay ? "Pausar" : "Continuar";
-      if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.textContent = shouldPlay ? "⏸" : "▶";
+    if (action === "pause") {
+      setState({ isPaused: true }, false);
+    } else if (action === "play") {
+      setState({ isPaused: false }, false);
+    } else if (action === "togglePlay") {
+      setState({ isPaused: !state.isPaused }, false);
     } else if (action === "seek") {
       if (!vid.srcObject && !Number.isNaN(vid.duration) && vid.duration > 0) {
         vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + value));
@@ -616,8 +609,16 @@
   if (els.fsExitBtn) els.fsExitBtn.addEventListener("click", exitFullscreen);
   if (els.pipBtn) {
     els.pipBtn.addEventListener("click", async () => {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture().catch(() => {});
-      else if (els.localVideo && els.localVideo.requestPictureInPicture) await els.localVideo.requestPictureInPicture().catch(() => {});
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture().catch(() => {});
+        return;
+      }
+      if (els.localVideo && els.localVideo.requestPictureInPicture && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+        try { await els.localVideo.requestPictureInPicture(); return; } catch (_) {}
+      }
+      const floating = els.videoContainer.classList.toggle("is-floating");
+      els.pipBtn.textContent = floating ? "Fixar" : "Flutuar";
+      showToast(floating ? "Mini-Player flutuante ativo" : "Mini-Player fixado");
     });
   }
   if (els.fsEnhanceBtn) {

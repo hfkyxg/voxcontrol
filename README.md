@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="./assets/voxcontrol-hero.png" alt="VoxControl Sapphire OLED Interface" width="100%" />
+<img src="./assets/voxcontrol-live.png" alt="VoxControl Ao Vivo — Espelhamento 1080p e Controle Remoto" width="100%" />
 
 </div>
 

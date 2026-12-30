@@ -1159,9 +1159,20 @@
           renderDevicesList(msg.devices);
         } else if (msg.type === "CONNECT_REQUEST") {
           pendingConnectFromId = msg.fromId;
-          els.connectBannerText.textContent = `${msg.fromName} quer controlar o áudio deste aparelho`;
-          els.connectBanner.classList.remove("hidden");
-          playNotifyChime("request");
+          const isTv = deviceIdentity.kind === "TV" || deviceIdentity.kind === "Projetor";
+          if (isTv) {
+            connectedViewers.add(msg.fromId);
+            ws.send(JSON.stringify({ type: "CONNECT_ACCEPT", fromId: deviceIdentity.id, fromName: deviceIdentity.name, targetDeviceId: msg.fromId }));
+            showConnectedPeer(msg.fromName || "Celular");
+            handleWebRtcWatch(msg.fromId);
+            playNotifyChime("accept");
+            showToast(`${msg.fromName || "Celular"} conectado automaticamente`);
+          } else {
+            els.connectBannerText.textContent = `${msg.fromName} quer controlar o áudio deste aparelho`;
+            els.connectBanner.classList.remove("hidden");
+            playNotifyChime("request");
+            setTimeout(() => { if (els.acceptConnectBtn) els.acceptConnectBtn.focus(); }, 50);
+          }
         } else if (msg.type === "CONNECT_ACCEPT") {
           targetDeviceId = msg.fromId;
           showConnectedPeer(msg.fromName);

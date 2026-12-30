@@ -94,6 +94,7 @@
   let deviceIdentity = loadDeviceIdentity();
   let targetDeviceId = "all";
   let isViewerMode = false;
+  let connectedPeerId = null;
   let pendingConnectFromId = null;
 
   let audioCtx = null;
@@ -967,7 +968,8 @@
     } catch (_) {}
   }
 
-  function showConnectedPeer(name) {
+  function showConnectedPeer(name, peerId = null) {
+    connectedPeerId = peerId;
     if (els.connectedBar && els.connectedPeerText) {
       els.connectedPeerText.textContent = `Conectado a ${name}`;
       els.connectedBar.classList.remove("hidden");
@@ -977,6 +979,7 @@
   if (els.disconnectPeerBtn) {
     els.disconnectPeerBtn.addEventListener("click", () => {
       targetDeviceId = "all";
+      connectedPeerId = null;
       isViewerMode = false;
       connectedViewers.clear();
       rtcPeers.forEach((pc) => { try { pc.close(); } catch (_) {} });
@@ -1214,13 +1217,23 @@
           handleWebRtcIce(msg.fromId, msg.candidate);
         } else if (msg.type === "DEVICES_LIST" && Array.isArray(msg.devices)) {
           renderDevicesList(msg.devices);
+          if (connectedPeerId && !msg.devices.some((d) => d.id === connectedPeerId)) {
+            if (rtcPeers.has(connectedPeerId)) {
+              try { rtcPeers.get(connectedPeerId).close(); } catch (_) {}
+              rtcPeers.delete(connectedPeerId);
+            }
+            connectedPeerId = null;
+            isViewerMode = false;
+            if (els.connectedBar) els.connectedBar.classList.add("hidden");
+            showToast("Dispositivo desconectado");
+          }
         } else if (msg.type === "CONNECT_REQUEST") {
           pendingConnectFromId = msg.fromId;
           const isTv = deviceIdentity.kind === "TV" || deviceIdentity.kind === "Projetor";
           if (isTv) {
             connectedViewers.add(msg.fromId);
             ws.send(JSON.stringify({ type: "CONNECT_ACCEPT", fromId: deviceIdentity.id, fromName: deviceIdentity.name, targetDeviceId: msg.fromId }));
-            showConnectedPeer(msg.fromName || "Celular");
+            showConnectedPeer(msg.fromName || "Celular", msg.fromId);
             handleWebRtcWatch(msg.fromId);
             playNotifyChime("accept");
             showToast(`${msg.fromName || "Celular"} conectado automaticamente`);
@@ -1232,7 +1245,7 @@
           }
         } else if (msg.type === "CONNECT_ACCEPT") {
           targetDeviceId = msg.fromId;
-          showConnectedPeer(msg.fromName);
+          showConnectedPeer(msg.fromName, msg.fromId);
           playNotifyChime("accept");
           showToast(`Conectado a ${msg.fromName}`);
           if (els.castModal) els.castModal.classList.add("hidden");
@@ -1303,4 +1316,7 @@
   updateUI();
   loadNetworkInfo();
   connectWebSocket();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
 })();

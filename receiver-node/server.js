@@ -680,11 +680,13 @@ function handleWsUpgrade(req, socket) {
     ].join("\r\n")
   );
 
+  socket.lastSeen = Date.now();
   room.wsClients.add(socket);
   broadcastState(room);
 
   let rxBuffer = Buffer.alloc(0);
   socket.on("data", (chunk) => {
+    socket.lastSeen = Date.now();
     if (rxBuffer.length + chunk.length > MAX_WS_PAYLOAD * 2) {
       socket.destroy();
       return;
@@ -771,6 +773,26 @@ function handleWsUpgrade(req, socket) {
 httpServer.on("upgrade", handleWsUpgrade);
 const wsServer = http.createServer();
 wsServer.on("upgrade", handleWsUpgrade);
+
+// Watchdog: close dead/powered-off TV or mobile connections after 45s of silence
+setInterval(() => {
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    let changed = false;
+    for (const sock of room.wsClients) {
+      if (now - (sock.lastSeen || 0) > 45_000) {
+        try { sock.destroy(); } catch (_) {}
+        room.wsClients.delete(sock);
+        room.deviceRegistry.delete(sock);
+        changed = true;
+      }
+    }
+    if (changed) {
+      broadcastState(room);
+      broadcastDevicesList(room);
+    }
+  }
+}, 20_000);
 
 httpServer.listen(HTTP_PORT, "0.0.0.0", () => {
   const lanIp = getLanIp();

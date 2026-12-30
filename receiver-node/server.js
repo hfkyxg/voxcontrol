@@ -350,6 +350,38 @@ const httpServer = http.createServer((req, res) => {
     return;
   }
 
+  if (urlPath === "/api/media" && req.method === "POST") {
+    let body = "";
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_HTTP_BODY) { res.writeHead(413); res.end("Payload Too Large"); req.destroy(); return; }
+      body += chunk;
+    });
+    req.on("end", () => {
+      if (size > MAX_HTTP_BODY) return;
+      try {
+        const msg = JSON.parse(body || "{}");
+        if (msg.action) {
+          const frame = encodeWsText(JSON.stringify({
+            type: "MEDIA_CONTROL",
+            action: sanitizeText(msg.action, 20),
+            value: clampNum(msg.value, -36000, 36000, 0)
+          }));
+          for (const sock of room.wsClients) {
+            if (!sock.destroyed) sock.write(frame);
+          }
+        }
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: true }));
+      } catch (_) {
+        res.writeHead(400);
+        res.end("Bad JSON");
+      }
+    });
+    return;
+  }
+
   if (urlPath === "/api/devices") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ room: room.id, devices: getDevicesList(room) }));

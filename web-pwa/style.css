@@ -30,10 +30,22 @@ body {
 .app-shell {
   max-width: 540px;
   margin: 0 auto;
-  padding: 20px 16px 40px;
+  padding: 24px 16px 48px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.brand-tag {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(229, 9, 20, 0.18);
+  color: #ff6b73;
+  border: 1px solid rgba(229, 9, 20, 0.4);
+  vertical-align: middle;
 }
 
 .topbar {

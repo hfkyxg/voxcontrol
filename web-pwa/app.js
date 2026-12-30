@@ -436,7 +436,13 @@
   function sendMediaControl(action, value = 0) {
     applyLocalMediaControl(action, value);
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: "MEDIA_CONTROL", action, value, targetDeviceId }));
+      ws.send(JSON.stringify({ type: "MEDIA_CONTROL", action, value, targetDeviceId: "all" }));
+    } else {
+      fetch(`/api/media${ROOM_QS}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, value })
+      }).catch(() => {});
     }
   }
 

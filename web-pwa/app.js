@@ -22,6 +22,7 @@
     sfxGainOut: document.getElementById("sfxGainOut"),
     musicGainOut: document.getElementById("musicGainOut"),
     masterGainOut: document.getElementById("masterGainOut"),
+    autoDuckCheck: document.getElementById("autoDuckCheck"),
     bypassBtn: document.getElementById("bypassBtn"),
     presetBtns: document.querySelectorAll(".preset-btn"),
     demoBtn: document.getElementById("demoBtn"),
@@ -165,6 +166,7 @@
       }
       dsp = build3StemDsp(audioCtx);
       applyDspParams();
+      startDialogueDuckingLoop();
     }
     if (audioCtx.state === "suspended") audioCtx.resume();
     const ms = Math.round(((audioCtx.baseLatency || 0.004) + (audioCtx.outputLatency || 0.004)) * 1000);
@@ -218,6 +220,8 @@
     voicePresence.frequency.value = 2400;
     voicePresence.Q.value = 1.1;
     const voiceGainNode = ctx.createGain();
+    const voiceAnalyser = ctx.createAnalyser();
+    voiceAnalyser.fftSize = 256;
 
     const sfxLowLp = ctx.createBiquadFilter();
     sfxLowLp.type = "lowpass";
@@ -266,6 +270,7 @@
     sideR.connect(sideSum);
 
     midSum.connect(voiceHp1).connect(voiceHp2).connect(voiceLp1).connect(voiceLp2).connect(voicePresence).connect(voiceGainNode);
+    voicePresence.connect(voiceAnalyser);
     voiceGainNode.connect(outL);
     voiceGainNode.connect(outR);
 
@@ -289,7 +294,7 @@
     localSpeakerGain.connect(ctx.destination);
     wetGain.connect(streamDest);
 
-    return { input, dryGain, wetGain, voicePresence, voiceGainNode, sfxLowGain, sfxHighGain, musicGainNode, compressor, masterGainNode, localSpeakerGain, streamDest };
+    return { input, dryGain, wetGain, voicePresence, voiceGainNode, voiceAnalyser, sfxLowGain, sfxHighGain, musicGainNode, compressor, masterGainNode, localSpeakerGain, streamDest };
   }
 
   function applyDspParams() {
@@ -337,6 +342,34 @@
     }
     if (els.playPauseBtn) els.playPauseBtn.innerHTML = paused ? `${SVG_PLAY}<span>Continuar</span>` : `${SVG_PAUSE}<span>Pausar</span>`;
     if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.innerHTML = paused ? SVG_PLAY : SVG_PAUSE;
+  }
+
+  let duckTimer = null;
+  function startDialogueDuckingLoop() {
+    if (duckTimer || !dsp || !dsp.voiceAnalyser) return;
+    const buf = new Float32Array(dsp.voiceAnalyser.fftSize);
+    duckTimer = setInterval(() => {
+      if (!audioCtx || audioCtx.state !== "running" || !dsp) return;
+      if (!(state.autoDuck ?? true) || state.bypass) return;
+      dsp.voiceAnalyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      const duck = rms > 0.018 ? 0.35 : 1.0;
+      const now = audioCtx.currentTime;
+      const tc = duck < 1 ? 0.04 : 0.22;
+      dsp.sfxLowGain.gain.setTargetAtTime(state.sfxGain * duck, now, tc);
+      dsp.sfxHighGain.gain.setTargetAtTime(state.sfxGain * duck, now, tc);
+      dsp.musicGainNode.gain.setTargetAtTime(state.musicGain * duck, now, tc);
+    }, 50);
+  }
+
+  if (els.autoDuckCheck) {
+    els.autoDuckCheck.checked = state.autoDuck ?? true;
+    els.autoDuckCheck.addEventListener("change", (e) => {
+      setState({ autoDuck: e.target.checked });
+      showToast(e.target.checked ? "Priorizar Diálogos: Ligado" : "Priorizar Diálogos: Desligado");
+    });
   }
 
   function updateUI() {

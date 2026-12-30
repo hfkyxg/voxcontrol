@@ -3,6 +3,8 @@
 
   const STORAGE_KEY = "voxcontrol_3stem_v1";
   const DEVICE_KEY = "voxcontrol_device_identity_v1";
+  const ROOM_ID = new URLSearchParams(location.search).get("room") || "local";
+  const ROOM_QS = ROOM_ID !== "local" ? `?room=${encodeURIComponent(ROOM_ID)}` : "";
 
   const PRESETS = {
     default: { voiceGain: 1.0, sfxGain: 1.0, musicGain: 1.0, masterGain: 1.0, brightness: 1.0, playbackRate: 1.0, audioOutputMode: "both", nightMode: false, activePreset: "default", bypass: false },
@@ -357,16 +359,28 @@
     saveState();
   }
 
+  let wsPending = false;
+  function flushWsParams() {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "SET_PARAMS", targetDeviceId, payload: state }));
+    } else {
+      fetch(`/api/state${ROOM_QS}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) }).catch(() => {});
+    }
+  }
+
   function sendWsParams() {
-    if (wsThrottleTimer) return;
-    wsThrottleTimer = setTimeout(() => {
-      wsThrottleTimer = null;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "SET_PARAMS", targetDeviceId, payload: state }));
-      } else {
-        fetch("/api/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) }).catch(() => {});
-      }
-    }, 25);
+    if (!wsThrottleTimer) {
+      flushWsParams();
+      wsThrottleTimer = setTimeout(() => {
+        wsThrottleTimer = null;
+        if (wsPending) {
+          wsPending = false;
+          flushWsParams();
+        }
+      }, 25);
+    } else {
+      wsPending = true;
+    }
   }
 
   function setState(patch, broadcast = true) {
@@ -845,7 +859,7 @@
   async function scanNetworkDevices() {
     if (els.castLanDevices) els.castLanDevices.innerHTML = `<div class="muted">Escaneando rede Wi-Fi...</div>`;
     try {
-      const res = await fetch("/api/discover");
+      const res = await fetch(`/api/discover${ROOM_QS}`);
       if (!res.ok) return;
       const data = await res.json();
       if (els.castWebDevices) {
@@ -913,7 +927,7 @@
 
   async function loadNetworkInfo() {
     try {
-      const res = await fetch("/api/network");
+      const res = await fetch(`/api/network${ROOM_QS}`);
       if (!res.ok) return;
       const info = await res.json();
       els.lanUrlText.textContent = info.lanUrl;
@@ -933,7 +947,7 @@
     if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const host = location.host || "localhost:8080";
-    try { ws = new WebSocket(`${proto}://${host}`); } catch (_) { return; }
+    try { ws = new WebSocket(`${proto}://${host}/${ROOM_QS}`); } catch (_) { return; }
 
     ws.addEventListener("open", () => {
       wsReconnectDelay = 2000;

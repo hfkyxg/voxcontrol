@@ -20,6 +20,18 @@ async function checkHttp() {
   assert.ok(Array.isArray(devs.devices), "Invalid /api/devices");
   const disc = await (await fetch(`${HTTP_BASE}/api/discover`)).json();
   assert.ok(Array.isArray(disc.lanDevices) && Array.isArray(disc.webDevices), "Invalid /api/discover");
+  const res0 = await fetch(`${HTTP_BASE}/`);
+  assert.equal(res0.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(res0.headers.get("x-frame-options"), "DENY");
+  assert.ok(res0.headers.get("content-security-policy"), "Missing CSP header");
+
+  const clampRes = await (await fetch(`${HTTP_BASE}/api/state?room=sec_test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voiceGain: 999, __proto__: { polluted: true } })
+  })).json();
+  assert.equal(clampRes.state.voiceGain, 2.5, "voiceGain must be clamped to 2.5");
+
   const postRes = await (await fetch(`${HTTP_BASE}/api/state`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

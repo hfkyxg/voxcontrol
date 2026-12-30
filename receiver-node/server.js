@@ -12,6 +12,11 @@ const STATE_FILE = path.join(__dirname, "state.json");
 const HTTP_PORT = Number(process.env.PORT || 8080);
 const WS_PORT = Number(process.env.WS_PORT || 8765);
 
+const MAX_HTTP_BODY = 16 * 1024;
+const MAX_WS_PAYLOAD = 64 * 1024;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 180;
+
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -21,7 +26,7 @@ const MIME_TYPES = {
   ".png": "image/png"
 };
 
-let currentState = {
+const DEFAULT_STATE = Object.freeze({
   voiceGain: 1.0,
   sfxGain: 1.0,
   musicGain: 1.0,
@@ -32,103 +37,115 @@ let currentState = {
   nightMode: false,
   activePreset: "default",
   bypass: false
-};
+});
 
-try {
-  if (fs.existsSync(STATE_FILE)) {
-    const saved = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
-    currentState = { ...currentState, ...saved };
+const rooms = new Map();
+const ipRateMap = new Map();
+
+function sanitizeRoomId(raw) {
+  const s = String(raw || "local").trim();
+  return /^[a-zA-Z0-9_-]{1,32}$/.test(s) ? s : "local";
+}
+
+function sanitizeText(raw, maxLen = 32) {
+  return String(raw || "")
+    .replace(/[<>&"'`]/g, "")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function clampNum(val, min, max, fallback) {
+  const n = Number(val);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+function sanitizeStatePatch(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out = {};
+  if ("voiceGain" in raw) out.voiceGain = clampNum(raw.voiceGain, 0, 2.5, 1.0);
+  if ("sfxGain" in raw) out.sfxGain = clampNum(raw.sfxGain, 0, 2.0, 1.0);
+  if ("musicGain" in raw) out.musicGain = clampNum(raw.musicGain, 0, 2.0, 1.0);
+  if ("masterGain" in raw) out.masterGain = clampNum(raw.masterGain, 0, 2.0, 1.0);
+  if ("brightness" in raw) out.brightness = clampNum(raw.brightness, 0.5, 1.5, 1.0);
+  if ("playbackRate" in raw) out.playbackRate = clampNum(raw.playbackRate, 0.5, 2.0, 1.0);
+  if ("audioOutputMode" in raw && ["phone", "pc", "both"].includes(raw.audioOutputMode)) {
+    out.audioOutputMode = raw.audioOutputMode;
   }
-} catch (_) {}
+  if ("nightMode" in raw) out.nightMode = Boolean(raw.nightMode);
+  if ("bypass" in raw) out.bypass = Boolean(raw.bypass);
+  if ("activePreset" in raw) {
+    out.activePreset = raw.activePreset === null ? null : sanitizeText(raw.activePreset, 24) || null;
+  }
+  return out;
+}
 
-function saveStateToDisk() {
+function getRoom(roomId) {
+  const id = sanitizeRoomId(roomId);
+  if (!rooms.has(id)) {
+    let initialState = { ...DEFAULT_STATE };
+    if (id === "local") {
+      try {
+        if (fs.existsSync(STATE_FILE)) {
+          const saved = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+          initialState = { ...initialState, ...sanitizeStatePatch(saved) };
+        }
+      } catch (_) {}
+    }
+    rooms.set(id, {
+      id,
+      state: initialState,
+      wsClients: new Set(),
+      deviceRegistry: new Map()
+    });
+  }
+  return rooms.get(id);
+}
+
+function saveLocalState(room) {
+  if (room.id !== "local") return;
   try {
-    fs.writeFileSync(STATE_FILE, JSON.stringify(currentState, null, 2), "utf8");
+    fs.writeFileSync(STATE_FILE, JSON.stringify(room.state, null, 2), "utf8");
   } catch (_) {}
 }
 
-const wsClients = new Set();
-const deviceRegistry = new Map();
-
-function discoverLanDevices(timeoutMs = 1500) {
-  return new Promise((resolve) => {
-    const found = new Map();
-    let socket;
-    try {
-      socket = dgram.createSocket({ type: "udp4", reuseAddr: true });
-    } catch (_) {
-      resolve([]);
-      return;
-    }
-
-    const msg = Buffer.from(
-      "M-SEARCH * HTTP/1.1\r\n" +
-        "HOST: 239.255.255.250:1900\r\n" +
-        'MAN: "ssdp:discover"\r\n' +
-        "MX: 1\r\n" +
-        "ST: ssdp:all\r\n\r\n"
-    );
-
-    socket.on("message", (buf, rinfo) => {
-      const text = buf.toString("utf8");
-      const serverMatch = text.match(/^SERVER:\s*(.+)$/im);
-      const stMatch = text.match(/^ST:\s*(.+)$/im);
-      const locMatch = text.match(/^LOCATION:\s*(.+)$/im);
-      const server = serverMatch ? serverMatch[1].trim() : "Dispositivo UPnP/DLNA";
-      const st = stMatch ? stMatch[1].trim() : "";
-      const key = `${rinfo.address}`;
-      if (!found.has(key)) {
-        found.set(key, {
-          ip: rinfo.address,
-          server,
-          st,
-          location: locMatch ? locMatch[1].trim() : "",
-          label: server.split("/")[0].slice(0, 36)
-        });
-      }
-    });
-
-    socket.on("error", () => {
-      try { socket.close(); } catch (_) {}
-      resolve(Array.from(found.values()));
-    });
-
-    socket.bind(0, () => {
-      try {
-        socket.setMulticastTTL(2);
-        socket.send(msg, 0, msg.length, 1900, "239.255.255.250");
-      } catch (_) {}
-    });
-
-    setTimeout(() => {
-      try { socket.close(); } catch (_) {}
-      resolve(Array.from(found.values()));
-    }, timeoutMs);
-  });
+function checkRateLimit(ip) {
+  const now = Date.now();
+  const entry = ipRateMap.get(ip);
+  if (!entry || now - entry.start > RATE_LIMIT_WINDOW_MS) {
+    ipRateMap.set(ip, { start: now, count: 1 });
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= RATE_LIMIT_MAX;
 }
-function getDevicesList() {
+
+function setSecurityHeaders(res) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://api.qrserver.com; connect-src 'self' ws: wss:; media-src 'self' blob: mediastream:; object-src 'none'; frame-ancestors 'none'"
+  );
+}
+
+function getDevicesList(room) {
   const unique = new Map();
-  for (const dev of deviceRegistry.values()) {
+  for (const dev of room.deviceRegistry.values()) {
     unique.set(dev.id, dev);
   }
   return Array.from(unique.values());
 }
 
-function broadcastDevicesList() {
-  const frame = encodeWsText(JSON.stringify({ type: "DEVICES_LIST", devices: getDevicesList() }));
-  for (const sock of wsClients) {
-    if (!sock.destroyed) sock.write(frame);
-  }
-}
-
-function buildStateSync() {
+function buildStateSync(room) {
   return JSON.stringify({
     type: "STATE_SYNC",
+    room: room.id,
     device: "VoxControl Receiver (Node)",
     channels: 2,
     sampleRate: 48000,
-    clients: wsClients.size,
-    payload: currentState
+    clients: room.wsClients.size,
+    payload: room.state
   });
 }
 
@@ -152,12 +169,19 @@ function encodeWsText(text) {
   return Buffer.concat([header, payload]);
 }
 
-function broadcastState(excludeSocket = null, targetDeviceId = "all") {
-  const frame = encodeWsText(buildStateSync());
-  for (const sock of wsClients) {
+function broadcastDevicesList(room) {
+  const frame = encodeWsText(JSON.stringify({ type: "DEVICES_LIST", devices: getDevicesList(room) }));
+  for (const sock of room.wsClients) {
+    if (!sock.destroyed) sock.write(frame);
+  }
+}
+
+function broadcastState(room, excludeSocket = null, targetDeviceId = "all") {
+  const frame = encodeWsText(buildStateSync(room));
+  for (const sock of room.wsClients) {
     if (sock === excludeSocket || sock.destroyed) continue;
     if (targetDeviceId && targetDeviceId !== "all") {
-      const info = deviceRegistry.get(sock);
+      const info = room.deviceRegistry.get(sock);
       if (!info || info.id !== targetDeviceId) continue;
     }
     sock.write(frame);
@@ -184,15 +208,16 @@ function decodeWsFrames(buffer, onMessage) {
       headerLen = 10;
     }
 
+    if (payloadLen > MAX_WS_PAYLOAD) {
+      return { remaining: Buffer.alloc(0), closed: true };
+    }
+
     const maskLen = masked ? 4 : 0;
     const totalLen = headerLen + maskLen + payloadLen;
     if (offset + totalLen > buffer.length) break;
 
-    if (opcode === 0x8) {
-      return { remaining: Buffer.alloc(0), closed: true };
-    }
+    if (opcode === 0x8) return { remaining: Buffer.alloc(0), closed: true };
     if (opcode === 0x9) {
-      // Reply to WebSocket ping with pong (0x8A)
       onMessage(null, true);
       offset += totalLen;
       continue;
@@ -209,35 +234,114 @@ function decodeWsFrames(buffer, onMessage) {
       buffer.copy(payload, 0, dataStart, dataStart + payloadLen);
     }
 
-    if (opcode === 0x1) {
-      onMessage(payload.toString("utf8"));
-    }
+    if (opcode === 0x1) onMessage(payload.toString("utf8"), false);
     offset += totalLen;
   }
   return { remaining: buffer.subarray(offset), closed: false };
 }
 
-// 1. HTTP Server (Self-Hosted PWA + /api/health)
+function discoverLanDevices(timeoutMs = 1400) {
+  return new Promise((resolve) => {
+    const found = new Map();
+    let socket;
+    try {
+      socket = dgram.createSocket({ type: "udp4", reuseAddr: true });
+    } catch (_) {
+      resolve([]);
+      return;
+    }
+
+    const msg = Buffer.from(
+      "M-SEARCH * HTTP/1.1\r\n" +
+        "HOST: 239.255.255.250:1900\r\n" +
+        'MAN: "ssdp:discover"\r\n' +
+        "MX: 1\r\n" +
+        "ST: ssdp:all\r\n\r\n"
+    );
+
+    socket.on("message", (buf, rinfo) => {
+      const text = buf.toString("utf8");
+      const serverMatch = text.match(/^SERVER:\s*(.+)$/im);
+      const server = serverMatch ? serverMatch[1].trim() : "Dispositivo UPnP/DLNA";
+      if (!found.has(rinfo.address)) {
+        found.set(rinfo.address, {
+          ip: rinfo.address,
+          label: sanitizeText(server.split("/")[0], 36) || "TV / UPnP"
+        });
+      }
+    });
+
+    socket.on("error", () => {
+      try { socket.close(); } catch (_) {}
+      resolve(Array.from(found.values()));
+    });
+
+    socket.bind(0, () => {
+      try {
+        socket.setMulticastTTL(2);
+        socket.send(msg, 0, msg.length, 1900, "239.255.255.250");
+      } catch (_) {}
+    });
+
+    setTimeout(() => {
+      try { socket.close(); } catch (_) {}
+      resolve(Array.from(found.values()));
+    }, timeoutMs);
+  });
+}
+
+function getLanIp() {
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === "IPv4" && !net.internal) return net.address;
+    }
+  }
+  return "127.0.0.1";
+}
+
+// 1. HTTP Server (Self-Hosted PWA + Isolated Room APIs)
 const httpServer = http.createServer((req, res) => {
-  const urlPath = (req.url || "/").split("?")[0];
+  setSecurityHeaders(res);
+  const ip = req.socket.remoteAddress || "unknown";
+  if (!checkRateLimit(ip)) {
+    res.writeHead(429, { "Content-Type": "text/plain" });
+    res.end("Too Many Requests");
+    return;
+  }
+
+  const parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  const urlPath = parsedUrl.pathname;
+  const room = getRoom(parsedUrl.searchParams.get("room"));
 
   if (urlPath === "/api/health") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ status: "ok", device: "VoxControl Receiver (Node)", clients: wsClients.size, state: currentState }));
+    res.end(JSON.stringify({ status: "ok", room: room.id, device: "VoxControl Receiver (Node)", clients: room.wsClients.size, state: room.state }));
     return;
   }
 
   if (urlPath === "/api/state" && req.method === "POST") {
     let body = "";
-    req.on("data", (chunk) => { body += chunk; });
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_HTTP_BODY) {
+        res.writeHead(413);
+        res.end("Payload Too Large");
+        req.destroy();
+        return;
+      }
+      body += chunk;
+    });
     req.on("end", () => {
+      if (size > MAX_HTTP_BODY) return;
       try {
-        const patch = JSON.parse(body || "{}");
-        currentState = { ...currentState, ...patch };
-        saveStateToDisk();
-        broadcastState(null, "all");
+        const patch = sanitizeStatePatch(JSON.parse(body || "{}"));
+        room.state = { ...room.state, ...patch };
+        saveLocalState(room);
+        broadcastState(room, null, "all");
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ ok: true, state: currentState }));
+        res.end(JSON.stringify({ ok: true, state: room.state }));
       } catch (_) {
         res.writeHead(400);
         res.end("Bad JSON");
@@ -248,26 +352,28 @@ const httpServer = http.createServer((req, res) => {
 
   if (urlPath === "/api/devices") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ devices: getDevicesList() }));
+    res.end(JSON.stringify({ room: room.id, devices: getDevicesList(room) }));
     return;
   }
 
   if (urlPath === "/api/discover") {
     discoverLanDevices(1400).then((lanDevices) => {
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ lanDevices, webDevices: getDevicesList() }));
+      res.end(JSON.stringify({ room: room.id, lanDevices, webDevices: getDevicesList(room) }));
     });
     return;
   }
 
   if (urlPath === "/api/network") {
     const lanIp = getLanIp();
+    const roomQuery = room.id !== "local" ? `?room=${encodeURIComponent(room.id)}` : "";
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({
+      room: room.id,
       lanIp,
-      lanUrl: `http://${lanIp}:${HTTP_PORT}`,
-      wsUrl: `ws://${lanIp}:${WS_PORT}`,
-      clients: wsClients.size
+      lanUrl: `http://${lanIp}:${HTTP_PORT}/${roomQuery}`,
+      wsUrl: `ws://${lanIp}:${HTTP_PORT}/${roomQuery}`,
+      clients: room.wsClients.size
     }));
     return;
   }
@@ -292,8 +398,7 @@ const httpServer = http.createServer((req, res) => {
   });
 });
 
-// 2. WebSocket Server on both HTTP port (8080) and WS port (8765)
-const wsServer = http.createServer();
+// 2. WebSocket Server (Isolated per Room)
 function handleWsUpgrade(req, socket) {
   const key = req.headers["sec-websocket-key"];
   if (!key) {
@@ -304,6 +409,9 @@ function handleWsUpgrade(req, socket) {
     .createHash("sha1")
     .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
     .digest("base64");
+
+  const parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  const room = getRoom(parsedUrl.searchParams.get("room"));
 
   socket.write(
     [
@@ -316,11 +424,15 @@ function handleWsUpgrade(req, socket) {
     ].join("\r\n")
   );
 
-  wsClients.add(socket);
-  broadcastState();
+  room.wsClients.add(socket);
+  broadcastState(room);
 
   let rxBuffer = Buffer.alloc(0);
   socket.on("data", (chunk) => {
+    if (rxBuffer.length + chunk.length > MAX_WS_PAYLOAD * 2) {
+      socket.destroy();
+      return;
+    }
     rxBuffer = Buffer.concat([rxBuffer, chunk]);
     const result = decodeWsFrames(rxBuffer, (text, isPing = false) => {
       if (isPing) {
@@ -332,64 +444,53 @@ function handleWsUpgrade(req, socket) {
         if (msg.type === "PING") {
           socket.write(encodeWsText(JSON.stringify({ type: "PONG" })));
         } else if (msg.type === "REGISTER_DEVICE" && msg.payload) {
-          const devId = String(msg.payload.id || `dev-${wsClients.size}`);
-          for (const [oldSock, info] of deviceRegistry.entries()) {
-            if (oldSock !== socket && info.id === devId) {
-              deviceRegistry.delete(oldSock);
-            }
+          const devId = sanitizeText(msg.payload.id || `dev-${room.wsClients.size}`, 24) || `dev-${room.wsClients.size}`;
+          for (const [oldSock, info] of room.deviceRegistry.entries()) {
+            if (oldSock !== socket && info.id === devId) room.deviceRegistry.delete(oldSock);
           }
-          deviceRegistry.set(socket, {
+          room.deviceRegistry.set(socket, {
             id: devId,
-            name: String(msg.payload.name || "Dispositivo"),
-            kind: String(msg.payload.kind || "PC")
+            name: sanitizeText(msg.payload.name || "Dispositivo", 24) || "Dispositivo",
+            kind: sanitizeText(msg.payload.kind || "PC", 16) || "PC"
           });
-          broadcastDevicesList();
+          broadcastDevicesList(room);
         } else if (msg.type === "SET_PARAMS" && msg.payload) {
-          currentState = { ...currentState, ...msg.payload };
-          saveStateToDisk();
-          broadcastState(socket, msg.targetDeviceId || "all");
+          const patch = sanitizeStatePatch(msg.payload);
+          room.state = { ...room.state, ...patch };
+          saveLocalState(room);
+          broadcastState(room, socket, msg.targetDeviceId || "all");
         } else if (msg.type === "MEDIA_CONTROL" && msg.action) {
           const frame = encodeWsText(JSON.stringify({
             type: "MEDIA_CONTROL",
-            action: msg.action,
-            value: msg.value
+            action: sanitizeText(msg.action, 20),
+            value: clampNum(msg.value, -36000, 36000, 0)
           }));
-          for (const sock of wsClients) {
+          for (const sock of room.wsClients) {
             if (sock === socket || sock.destroyed) continue;
             if (msg.targetDeviceId && msg.targetDeviceId !== "all") {
-              const info = deviceRegistry.get(sock);
+              const info = room.deviceRegistry.get(sock);
               if (!info || info.id !== msg.targetDeviceId) continue;
             }
             sock.write(frame);
           }
         } else if (["WEBRTC_WATCH", "WEBRTC_OFFER", "WEBRTC_ANSWER", "WEBRTC_ICE"].includes(msg.type)) {
           const frame = encodeWsText(text);
-          for (const sock of wsClients) {
+          for (const sock of room.wsClients) {
             if (sock === socket || sock.destroyed) continue;
             if (msg.targetDeviceId && msg.targetDeviceId !== "all") {
-              const info = deviceRegistry.get(sock);
+              const info = room.deviceRegistry.get(sock);
               if (!info || info.id !== msg.targetDeviceId) continue;
             }
             sock.write(frame);
           }
-        } else if (msg.type === "CONNECT_REQUEST" && msg.targetDeviceId) {
+        } else if ((msg.type === "CONNECT_REQUEST" || msg.type === "CONNECT_ACCEPT") && msg.targetDeviceId) {
           const frame = encodeWsText(JSON.stringify({
-            type: "CONNECT_REQUEST",
-            fromId: msg.fromId,
-            fromName: msg.fromName || "Dispositivo",
-            targetDeviceId: msg.targetDeviceId
+            type: msg.type,
+            fromId: sanitizeText(msg.fromId, 24),
+            fromName: sanitizeText(msg.fromName || "Dispositivo", 24),
+            targetDeviceId: sanitizeText(msg.targetDeviceId, 24)
           }));
-          for (const [sock, info] of deviceRegistry.entries()) {
-            if (info.id === msg.targetDeviceId && !sock.destroyed) sock.write(frame);
-          }
-        } else if (msg.type === "CONNECT_ACCEPT" && msg.targetDeviceId) {
-          const frame = encodeWsText(JSON.stringify({
-            type: "CONNECT_ACCEPT",
-            fromId: msg.fromId,
-            fromName: msg.fromName || "Dispositivo",
-            targetDeviceId: msg.targetDeviceId
-          }));
-          for (const [sock, info] of deviceRegistry.entries()) {
+          for (const [sock, info] of room.deviceRegistry.entries()) {
             if (info.id === msg.targetDeviceId && !sock.destroyed) sock.write(frame);
           }
         }
@@ -397,35 +498,27 @@ function handleWsUpgrade(req, socket) {
     });
     rxBuffer = result.remaining;
     if (result.closed) {
-      wsClients.delete(socket);
+      room.wsClients.delete(socket);
+      room.deviceRegistry.delete(socket);
       socket.end();
     }
   });
 
   socket.on("close", () => {
-    wsClients.delete(socket);
-    deviceRegistry.delete(socket);
-    broadcastState();
-    broadcastDevicesList();
+    room.wsClients.delete(socket);
+    room.deviceRegistry.delete(socket);
+    broadcastState(room);
+    broadcastDevicesList(room);
   });
   socket.on("error", () => {
-    wsClients.delete(socket);
-    deviceRegistry.delete(socket);
+    room.wsClients.delete(socket);
+    room.deviceRegistry.delete(socket);
   });
 }
 
 httpServer.on("upgrade", handleWsUpgrade);
+const wsServer = http.createServer();
 wsServer.on("upgrade", handleWsUpgrade);
-
-function getLanIp() {
-  const nets = os.networkInterfaces();
-  for (const name of Object.keys(nets)) {
-    for (const net of nets[name] || []) {
-      if (net.family === "IPv4" && !net.internal) return net.address;
-    }
-  }
-  return "127.0.0.1";
-}
 
 httpServer.listen(HTTP_PORT, "0.0.0.0", () => {
   const lanIp = getLanIp();

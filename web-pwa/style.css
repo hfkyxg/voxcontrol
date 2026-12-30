@@ -317,14 +317,16 @@ input[type="range"] {
 }
 
 .out-btn {
-  padding: 4px 8px;
+  min-height: 30px;
+  padding: 5px 10px;
   border: none;
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 600;
   cursor: pointer;
+  transition: all 0.15s ease;
 }
 
 .out-btn.active {
@@ -427,13 +429,15 @@ input[type="range"]::-moz-range-thumb {
 
 .btn-primary,
 .btn-secondary {
-  padding: 10px 8px;
+  min-height: 40px;
+  padding: 10px 10px;
   border-radius: 10px;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   text-align: center;
   cursor: pointer;
   border: 1px solid var(--border);
+  transition: all 0.15s ease;
 }
 
 .btn-primary {

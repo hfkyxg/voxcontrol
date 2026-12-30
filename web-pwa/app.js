@@ -362,7 +362,7 @@
   let wsPending = false;
   function flushWsParams() {
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: "SET_PARAMS", targetDeviceId, payload: state }));
+      ws.send(JSON.stringify({ type: "SET_PARAMS", targetDeviceId: "all", payload: state }));
     } else {
       fetch(`/api/state${ROOM_QS}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) }).catch(() => {});
     }

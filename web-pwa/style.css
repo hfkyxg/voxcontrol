@@ -1,14 +1,16 @@
 :root {
-  --bg: #000000;
-  --surface: #0b0b0c;
-  --surface-2: #141416;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.22);
+  --bg: #060608;
+  --surface: rgba(18, 18, 22, 0.78);
+  --surface-2: rgba(28, 28, 34, 0.85);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.24);
   --text: #ffffff;
-  --muted: #71717a;
+  --muted: #9ca3af;
+  --cinema: #e50914;
+  --cinema-glow: rgba(229, 9, 20, 0.35);
   --success: #10b981;
   --danger: #ef4444;
-  --radius: 14px;
+  --radius: 16px;
 }
 
 * {
@@ -19,7 +21,7 @@
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-  background: var(--bg);
+  background: radial-gradient(ellipse at top, rgba(229, 9, 20, 0.14), transparent 55%), var(--bg);
   color: var(--text);
   min-height: 100vh;
   -webkit-tap-highlight-color: transparent;
@@ -177,13 +179,15 @@ button:active {
 }
 
 .preset-btn.active {
-  background: #ffffff;
-  color: #000000;
-  border-color: #ffffff;
+  background: var(--cinema);
+  color: #ffffff;
+  border-color: var(--cinema);
+  box-shadow: 0 4px 16px var(--cinema-glow);
 }
 
 .card {
   background: var(--surface);
+  backdrop-filter: blur(18px);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 16px;
@@ -229,7 +233,7 @@ input[type="range"] {
   width: 100%;
   height: 8px;
   border-radius: 999px;
-  background: linear-gradient(to right, #ffffff var(--pct, 50%), #27272a var(--pct, 50%));
+  background: linear-gradient(to right, var(--cinema) var(--pct, 50%), #27272a var(--pct, 50%));
   outline: none;
   cursor: pointer;
 }
@@ -441,9 +445,10 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .btn-primary {
-  background: #ffffff;
-  color: #000000;
-  border-color: #ffffff;
+  background: var(--cinema);
+  color: #ffffff;
+  border-color: var(--cinema);
+  box-shadow: 0 4px 14px var(--cinema-glow);
 }
 
 .btn-secondary {

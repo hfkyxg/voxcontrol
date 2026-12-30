@@ -458,7 +458,7 @@ function handleWsUpgrade(req, socket) {
           const patch = sanitizeStatePatch(msg.payload);
           room.state = { ...room.state, ...patch };
           saveLocalState(room);
-          broadcastState(room, socket, msg.targetDeviceId || "all");
+          broadcastState(room, socket, "all");
         } else if (msg.type === "MEDIA_CONTROL" && msg.action) {
           const frame = encodeWsText(JSON.stringify({
             type: "MEDIA_CONTROL",
@@ -467,10 +467,6 @@ function handleWsUpgrade(req, socket) {
           }));
           for (const sock of room.wsClients) {
             if (sock === socket || sock.destroyed) continue;
-            if (msg.targetDeviceId && msg.targetDeviceId !== "all") {
-              const info = room.deviceRegistry.get(sock);
-              if (!info || info.id !== msg.targetDeviceId) continue;
-            }
             sock.write(frame);
           }
         } else if (["WEBRTC_WATCH", "WEBRTC_OFFER", "WEBRTC_ANSWER", "WEBRTC_ICE"].includes(msg.type)) {

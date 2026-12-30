@@ -613,13 +613,50 @@
         await document.exitPictureInPicture().catch(() => {});
         return;
       }
-      if (els.localVideo && els.localVideo.requestPictureInPicture && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      if (els.localVideo && typeof els.localVideo.requestPictureInPicture === "function") {
         try { await els.localVideo.requestPictureInPicture(); return; } catch (_) {}
+      }
+      if (els.localVideo && typeof els.localVideo.webkitSetPresentationMode === "function") {
+        try {
+          const mode = els.localVideo.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture";
+          els.localVideo.webkitSetPresentationMode(mode);
+          return;
+        } catch (_) {}
       }
       const floating = els.videoContainer.classList.toggle("is-floating");
       els.pipBtn.textContent = floating ? "Fixar" : "Flutuar";
       showToast(floating ? "Mini-Player flutuante ativo" : "Mini-Player fixado");
     });
+  }
+
+  // Media Session API (Lock-screen & Notification Bar controls when minimized) + Screen Wake Lock
+  let wakeLock = null;
+  async function updateWakeLock(active) {
+    try {
+      if (active && "wakeLock" in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => { wakeLock = null; });
+      } else if (!active && wakeLock) {
+        await wakeLock.release();
+        wakeLock = null;
+      }
+    } catch (_) {}
+  }
+
+  if ("mediaSession" in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: "VoxControl", artist: "Áudio & Vídeo em Tempo Real" });
+      navigator.mediaSession.setActionHandler("play", () => sendMediaControl("play"));
+      navigator.mediaSession.setActionHandler("pause", () => sendMediaControl("pause"));
+      navigator.mediaSession.setActionHandler("seekbackward", () => sendMediaControl("seek", -10));
+      navigator.mediaSession.setActionHandler("seekforward", () => sendMediaControl("seek", 10));
+    } catch (_) {}
+  }
+
+  if (els.localVideo) {
+    els.localVideo.addEventListener("play", () => updateWakeLock(true));
+    els.localVideo.addEventListener("pause", () => updateWakeLock(false));
+    els.localVideo.addEventListener("ended", () => updateWakeLock(false));
   }
   if (els.fsEnhanceBtn) {
     els.fsEnhanceBtn.addEventListener("click", () => {

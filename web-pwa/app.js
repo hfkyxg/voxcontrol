@@ -51,6 +51,10 @@
     speedBtn: document.getElementById("speedBtn"),
     brightnessRange: document.getElementById("brightnessRange"),
     brightnessOut: document.getElementById("brightnessOut"),
+    contrastRange: document.getElementById("contrastRange"),
+    contrastOut: document.getElementById("contrastOut"),
+    saturationRange: document.getElementById("saturationRange"),
+    saturationOut: document.getElementById("saturationOut"),
     activeSourceBadge: document.getElementById("activeSourceBadge"),
     latencyBadge: document.getElementById("latencyBadge"),
     wsStatus: document.getElementById("wsStatus"),
@@ -319,6 +323,26 @@
     if (els.localVideo && isViewerMode) els.localVideo.muted = mode === "pc";
   }
 
+  const SVG_PAUSE = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>`;
+  const SVG_PLAY = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>`;
+
+  function applyPauseState(paused) {
+    const vid = els.localVideo;
+    if (vid) {
+      if (paused) {
+        vid.pause();
+        if (vid.srcObject && audioCtx && audioCtx.state === "running") audioCtx.suspend();
+        if (activeStream) activeStream.getTracks().forEach((t) => { t.enabled = false; });
+      } else {
+        if (vid.srcObject || vid.src) vid.play().catch(() => {});
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        if (activeStream) activeStream.getTracks().forEach((t) => { t.enabled = true; });
+      }
+    }
+    if (els.playPauseBtn) els.playPauseBtn.innerHTML = paused ? `${SVG_PLAY}<span>Continuar</span>` : `${SVG_PAUSE}<span>Pausar</span>`;
+    if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.innerHTML = paused ? SVG_PLAY : SVG_PAUSE;
+  }
+
   function updateUI() {
     els.voiceGain.value = state.voiceGain;
     els.sfxGain.value = state.sfxGain;
@@ -329,22 +353,27 @@
     if (els.fsMusic) els.fsMusic.value = state.musicGain;
     if (els.brightnessRange) els.brightnessRange.value = state.brightness ?? 1.0;
     if (els.fsBrightness) els.fsBrightness.value = state.brightness ?? 1.0;
+    if (els.contrastRange) els.contrastRange.value = state.contrast ?? 1.0;
+    if (els.saturationRange) els.saturationRange.value = state.saturation ?? 1.0;
 
     els.voiceGainOut.textContent = `${Math.round(state.voiceGain * 100)}%`;
     els.sfxGainOut.textContent = `${Math.round(state.sfxGain * 100)}%`;
     els.musicGainOut.textContent = `${Math.round(state.musicGain * 100)}%`;
     if (els.masterGainOut) els.masterGainOut.textContent = `${Math.round((state.masterGain ?? 1.0) * 100)}%`;
     if (els.brightnessOut) els.brightnessOut.textContent = `${Math.round((state.brightness ?? 1.0) * 100)}%`;
+    if (els.contrastOut) els.contrastOut.textContent = `${Math.round((state.contrast ?? 1.0) * 100)}%`;
+    if (els.saturationOut) els.saturationOut.textContent = `${Math.round((state.saturation ?? 1.0) * 100)}%`;
     if (els.speedBtn) els.speedBtn.textContent = `${(state.playbackRate ?? 1.0).toFixed(2).replace(/\.00$/, ".0")}x`;
 
     if (els.localVideo) {
       const b = state.brightness ?? 1.0;
-      const enhanced = els.localVideo.classList.contains("video-enhanced");
-      els.localVideo.style.filter = enhanced ? `brightness(${b}) contrast(1.06) saturate(1.08)` : `brightness(${b})`;
+      const c = (state.contrast ?? 1.0) * (els.localVideo.classList.contains("video-enhanced") ? 1.06 : 1.0);
+      const s = (state.saturation ?? 1.0) * (els.localVideo.classList.contains("video-enhanced") ? 1.08 : 1.0);
+      els.localVideo.style.filter = `brightness(${b}) contrast(${c.toFixed(2)}) saturate(${s.toFixed(2)})`;
       els.localVideo.playbackRate = state.playbackRate ?? 1.0;
     }
 
-    [els.voiceGain, els.sfxGain, els.musicGain, els.masterGain, els.brightnessRange, els.fsVoice, els.fsSfx, els.fsMusic, els.fsBrightness].forEach((inp) => {
+    [els.voiceGain, els.sfxGain, els.musicGain, els.masterGain, els.brightnessRange, els.contrastRange, els.saturationRange, els.fsVoice, els.fsSfx, els.fsMusic, els.fsBrightness].forEach((inp) => {
       if (!inp) return;
       const min = parseFloat(inp.min || "0");
       const max = parseFloat(inp.max || "1");
@@ -355,6 +384,7 @@
     els.bypassBtn.setAttribute("aria-pressed", String(state.bypass));
     els.presetBtns.forEach((b) => b.classList.toggle("active", b.dataset.preset === state.activePreset));
     document.querySelectorAll(".out-btn").forEach((b) => b.classList.toggle("active", b.dataset.out === (state.audioOutputMode || "both")));
+    applyPauseState(Boolean(state.isPaused));
     applyDspParams();
     saveState();
   }
@@ -399,7 +429,7 @@
     setState({ ...PRESETS[name] });
   }
 
-  [["voiceGain", "voiceGain"], ["sfxGain", "sfxGain"], ["musicGain", "musicGain"], ["masterGain", "masterGain"], ["fsVoice", "voiceGain"], ["fsSfx", "sfxGain"], ["fsMusic", "musicGain"], ["brightnessRange", "brightness"], ["fsBrightness", "brightness"]].forEach(([elKey, stateKey]) => {
+  [["voiceGain", "voiceGain"], ["sfxGain", "sfxGain"], ["musicGain", "musicGain"], ["masterGain", "masterGain"], ["fsVoice", "voiceGain"], ["fsSfx", "sfxGain"], ["fsMusic", "musicGain"], ["brightnessRange", "brightness"], ["fsBrightness", "brightness"], ["contrastRange", "contrast"], ["saturationRange", "saturation"]].forEach(([elKey, stateKey]) => {
     const input = els[elKey];
     if (!input) return;
     input.addEventListener("input", (e) => {
@@ -434,6 +464,17 @@
 
   // Playback Controls (Local Video + Live Stream + Remote Extension)
   function sendMediaControl(action, value = 0) {
+    if (action === "togglePlay") {
+      const nextPaused = !state.isPaused;
+      setState({ isPaused: nextPaused });
+      const act = nextPaused ? "pause" : "play";
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "MEDIA_CONTROL", action: act, value: 0, targetDeviceId: "all" }));
+      } else {
+        fetch(`/api/media${ROOM_QS}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: act, value: 0 }) }).catch(() => {});
+      }
+      return;
+    }
     applyLocalMediaControl(action, value);
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: "MEDIA_CONTROL", action, value, targetDeviceId: "all" }));

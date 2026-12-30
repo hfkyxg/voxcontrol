@@ -15,12 +15,12 @@
     <header class="topbar">
       <div class="brand">
         <svg class="brand-logo" width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <rect x="2" y="8" width="3" height="8" rx="1.5" fill="#E50914"/>
-          <rect x="7.5" y="4" width="3" height="16" rx="1.5" fill="#FFFFFF"/>
-          <rect x="13" y="6" width="3" height="12" rx="1.5" fill="#E50914"/>
+          <rect x="2" y="8" width="3" height="8" rx="1.5" fill="#3B82F6"/>
+          <rect x="7.5" y="4" width="3" height="16" rx="1.5" fill="#38BDF8"/>
+          <rect x="13" y="6" width="3" height="12" rx="1.5" fill="#3B82F6"/>
           <rect x="18.5" y="9" width="3" height="6" rx="1.5" fill="#FFFFFF"/>
         </svg>
-        <h1>VoxControl <span class="brand-tag">CINEMA</span></h1>
+        <h1>VoxControl <span class="brand-tag">SAPPHIRE</span></h1>
         <button id="wsStatus" class="status-dot" type="button" title="Clique para testar latência da rede">
           <i></i><span>Offline</span>
         </button>
@@ -137,7 +137,7 @@
 
           <div class="fs-center-controls">
             <button id="fsSeekBackBtn" class="fs-circle-btn" type="button" title="-10s">-10s</button>
-            <button id="fsPlayPauseBtn" class="fs-circle-btn fs-play-big" type="button" title="Play / Pause">⏸</button>
+            <button id="fsPlayPauseBtn" class="fs-circle-btn fs-play-big" type="button" title="Play / Pause"></button>
             <button id="fsSeekFwdBtn" class="fs-circle-btn" type="button" title="+10s">+10s</button>
           </div>
 
@@ -159,16 +159,30 @@
 
       <div class="playback-strip">
         <button id="seekBackBtn" class="btn-secondary" type="button">-10s</button>
-        <button id="playPauseBtn" class="btn-secondary" type="button">Play / Pause</button>
+        <button id="playPauseBtn" class="btn-secondary" type="button" style="display:flex;align-items:center;justify-content:center;gap:6px;"></button>
         <button id="seekFwdBtn" class="btn-secondary" type="button">+10s</button>
         <button id="speedBtn" class="btn-secondary" type="button">1.0x</button>
       </div>
       <div class="stem-group" style="margin-top:10px;">
         <div class="stem-head">
-          <label for="brightnessRange">Brilho da Tela</label>
+          <label for="brightnessRange">Brilho</label>
           <output id="brightnessOut" for="brightnessRange">100%</output>
         </div>
         <input id="brightnessRange" type="range" min="0.5" max="1.5" step="0.05" value="1" data-default="1" />
+      </div>
+      <div class="stem-group" style="margin-top:8px;">
+        <div class="stem-head">
+          <label for="contrastRange">Contraste</label>
+          <output id="contrastOut" for="contrastRange">100%</output>
+        </div>
+        <input id="contrastRange" type="range" min="0.7" max="1.4" step="0.05" value="1" data-default="1" />
+      </div>
+      <div class="stem-group" style="margin-top:8px;">
+        <div class="stem-head">
+          <label for="saturationRange">Saturação</label>
+          <output id="saturationOut" for="saturationRange">100%</output>
+        </div>
+        <input id="saturationRange" type="range" min="0.5" max="1.5" step="0.05" value="1" data-default="1" />
       </div>
 
       <div class="status-line">

@@ -32,8 +32,11 @@ const DEFAULT_STATE = Object.freeze({
   musicGain: 1.0,
   masterGain: 1.0,
   brightness: 1.0,
+  contrast: 1.0,
+  saturation: 1.0,
   playbackRate: 1.0,
   audioOutputMode: "both",
+  isPaused: false,
   nightMode: false,
   activePreset: "default",
   bypass: false
@@ -67,10 +70,13 @@ function sanitizeStatePatch(raw) {
   if ("musicGain" in raw) out.musicGain = clampNum(raw.musicGain, 0, 2.0, 1.0);
   if ("masterGain" in raw) out.masterGain = clampNum(raw.masterGain, 0, 2.0, 1.0);
   if ("brightness" in raw) out.brightness = clampNum(raw.brightness, 0.5, 1.5, 1.0);
+  if ("contrast" in raw) out.contrast = clampNum(raw.contrast, 0.7, 1.4, 1.0);
+  if ("saturation" in raw) out.saturation = clampNum(raw.saturation, 0.5, 1.5, 1.0);
   if ("playbackRate" in raw) out.playbackRate = clampNum(raw.playbackRate, 0.5, 2.0, 1.0);
   if ("audioOutputMode" in raw && ["phone", "pc", "both"].includes(raw.audioOutputMode)) {
     out.audioOutputMode = raw.audioOutputMode;
   }
+  if ("isPaused" in raw) out.isPaused = Boolean(raw.isPaused);
   if ("nightMode" in raw) out.nightMode = Boolean(raw.nightMode);
   if ("bypass" in raw) out.bypass = Boolean(raw.bypass);
   if ("activePreset" in raw) {

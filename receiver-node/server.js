@@ -5,6 +5,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import dgram from "node:dgram";
 import net from "node:net";
+import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -331,6 +332,35 @@ async function probeSubnetTvs(lanIp) {
   return found;
 }
 
+function discoverArpDevices(lanIp) {
+  return new Promise((resolve) => {
+    const parts = lanIp.split(".");
+    if (parts.length !== 4 || lanIp === "127.0.0.1") {
+      resolve([]);
+      return;
+    }
+    const prefix = parts.slice(0, 3).join(".");
+    execFile("arp", ["-a"], { timeout: 1200 }, (err, stdout) => {
+      if (err || !stdout) {
+        resolve([]);
+        return;
+      }
+      const list = [];
+      const lines = stdout.split(/\r?\n/);
+      for (const line of lines) {
+        const m = line.match(/(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-f-]{17})/i);
+        if (!m) continue;
+        const ip = m[1];
+        const mac = m[2].toLowerCase();
+        if (!ip.startsWith(prefix + ".") || ip === lanIp || ip.endsWith(".1") || ip.endsWith(".255")) continue;
+        if (mac === "ff-ff-ff-ff-ff-ff") continue;
+        list.push({ ip, label: `TV Box / Wi-Fi (${mac.slice(0, 8)})`, controlUrl: "", protocol: "lan" });
+      }
+      resolve(list);
+    });
+  });
+}
+
 function discoverLanDevices(timeoutMs = 1400) {
   return new Promise((resolve) => {
     const rawFound = new Map();
@@ -385,17 +415,22 @@ function discoverLanDevices(timeoutMs = 1400) {
 
     setTimeout(async () => {
       try { socket.close(); } catch (_) {}
-      const [ssdpEnriched, subnetHits] = await Promise.all([
+      const lanIp = getLanIp();
+      const [ssdpEnriched, subnetHits, arpHits] = await Promise.all([
         Promise.all(
           Array.from(rawFound.values()).map((d) =>
             d.location ? fetchUpnpInfo(d.location, d.label, d.ip) : Promise.resolve({ ip: d.ip, label: d.label, controlUrl: "" })
           )
         ),
-        probeSubnetTvs(getLanIp())
+        probeSubnetTvs(lanIp),
+        discoverArpDevices(lanIp)
       ]);
       const merged = new Map();
       ssdpEnriched.forEach((d) => merged.set(d.ip, d));
       subnetHits.forEach((d) => {
+        if (!merged.has(d.ip)) merged.set(d.ip, d);
+      });
+      arpHits.forEach((d) => {
         if (!merged.has(d.ip)) merged.set(d.ip, d);
       });
       resolve(Array.from(merged.values()));

@@ -27,7 +27,6 @@
     presetBtns: document.querySelectorAll(".preset-btn"),
     demoBtn: document.getElementById("demoBtn"),
     watchLiveBtn: document.getElementById("watchLiveBtn"),
-    captureAudioInBtn: document.getElementById("captureAudioInBtn"),
     captureTabBtn: document.getElementById("captureTabBtn"),
     localFileInput: document.getElementById("localFileInput"),
     videoContainer: document.getElementById("videoContainer"),
@@ -77,15 +76,7 @@
     castBtn: document.getElementById("castBtn"),
     castModal: document.getElementById("castModal"),
     closeCastBtn: document.getElementById("closeCastBtn"),
-    scanLanBtn: document.getElementById("scanLanBtn"),
-    nativeCastBtn: document.getElementById("nativeCastBtn"),
     castWebDevices: document.getElementById("castWebDevices"),
-    castLanDevices: document.getElementById("castLanDevices"),
-    myPairingCode: document.getElementById("myPairingCode"),
-    joinCodeInput: document.getElementById("joinCodeInput"),
-    joinCodeBtn: document.getElementById("joinCodeBtn"),
-    manualTvIp: document.getElementById("manualTvIp"),
-    addManualTvBtn: document.getElementById("addManualTvBtn"),
     connectBanner: document.getElementById("connectBanner"),
     connectBannerText: document.getElementById("connectBannerText"),
     acceptConnectBtn: document.getElementById("acceptConnectBtn"),
@@ -789,33 +780,12 @@
     demoInterval = setInterval(triggerPulse, 1100);
   });
 
-  if (els.captureAudioInBtn) {
-    els.captureAudioInBtn.addEventListener("click", async () => {
-      const ctx = ensureAudioContext();
-      stopActiveMediaSources();
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, sampleRate: 48000 }
-        });
-        isViewerMode = false;
-        activeStream = stream;
-        currentSourceNode = ctx.createMediaStreamSource(stream);
-        currentSourceNode.connect(dsp.input);
-        els.activeSourceBadge.textContent = "Áudio da TV Conectado (BT / Cabo)";
-        notifyConnectedViewers();
-        showToast("Áudio da TV conectado");
-      } catch (_) {
-        showToast("Permita o microfone/entrada de áudio");
-      }
-    });
-  }
-
   els.captureTabBtn.addEventListener("click", async () => {
     const ctx = ensureAudioContext();
     stopActiveMediaSources();
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { width: { ideal: 1920, max: 1920 }, height: { ideal: 1080, max: 1080 }, frameRate: { ideal: 30, max: 60 }, displaySurface: "browser" },
+        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60, max: 60 }, displaySurface: "browser" },
         audio: { suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, sampleRate: 48000 }
       });
       if (stream.getAudioTracks().length === 0) {
@@ -823,6 +793,9 @@
         els.activeSourceBadge.textContent = "Marque 'Compartilhar áudio da guia'";
         return;
       }
+      stream.getVideoTracks().forEach((t) => {
+        if ("contentHint" in t) t.contentHint = "motion";
+      });
       isViewerMode = false;
       activeStream = stream;
       currentSourceNode = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
@@ -895,7 +868,7 @@
       }
     };
     const offer = await pc.createOffer();
-    offer.sdp = offer.sdp.replace(/(m=video .*\r\n)/, "$1b=AS:8000\r\n");
+    offer.sdp = offer.sdp.replace(/(m=video .*\r\n)/, "$1b=AS:12000\r\n");
     await pc.setLocalDescription(offer);
 
     pc.getSenders().forEach((sender) => {
@@ -904,9 +877,9 @@
         const params = sender.getParameters();
         if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
         if (sender.track.kind === "video") {
-          params.degradationPreference = "maintain-resolution";
-          params.encodings[0].maxBitrate = 8000000;
-          params.encodings[0].maxFramerate = 30;
+          params.degradationPreference = "maintain-framerate";
+          params.encodings[0].maxBitrate = 12000000;
+          params.encodings[0].maxFramerate = 60;
           params.encodings[0].scaleResolutionDownBy = 1.0;
           params.encodings[0].priority = "high";
           params.encodings[0].networkPriority = "high";
@@ -927,6 +900,10 @@
     const pc = new RTCPeerConnection({ iceServers: [] });
     rtcPeers.set(broadcasterId, pc);
     pc.ontrack = (e) => {
+      if (e.receiver) {
+        if ("playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0;
+        if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0;
+      }
       if (e.streams && e.streams[0]) {
         isViewerMode = true;
         els.localVideo.setAttribute("playsinline", "");
@@ -1168,15 +1145,14 @@
     return row;
   }
 
-  async function scanNetworkDevices() {
-    if (els.castLanDevices) els.castLanDevices.innerHTML = `<div class="muted">Escaneando rede Wi-Fi...</div>`;
+  async function refreshWebDevicesModal() {
     try {
-      const res = await fetch(`/api/discover${ROOM_QS}`);
+      const res = await fetch(`/api/devices${ROOM_QS}`);
       if (!res.ok) return;
       const data = await res.json();
       if (els.castWebDevices) {
         els.castWebDevices.innerHTML = "";
-        (data.webDevices || []).forEach((d) => {
+        (data.devices || []).forEach((d) => {
           const btn = document.createElement("button");
           btn.className = "device-item";
           btn.type = "button";
@@ -1193,68 +1169,14 @@
           els.castWebDevices.appendChild(btn);
         });
       }
-      if (els.castLanDevices) {
-        els.castLanDevices.innerHTML = "";
-        const list = data.lanDevices || [];
-        if (list.length === 0) {
-          els.castLanDevices.innerHTML = `<div class="muted">Nenhuma TV UPnP/DLNA respondeu. Use o QR Code ou Transmitir.</div>`;
-        } else {
-          list.forEach((d) => els.castLanDevices.appendChild(renderLanTvRow(d)));
-        }
-      }
     } catch (_) {}
   }
 
   if (els.castBtn) els.castBtn.addEventListener("click", () => {
     els.castModal.classList.remove("hidden");
-    scanNetworkDevices();
-    fetch(`/api/code${ROOM_QS}`).then((r) => r.json()).then((d) => {
-      if (els.myPairingCode && d.code) els.myPairingCode.textContent = d.code;
-    }).catch(() => {});
+    refreshWebDevicesModal();
   });
-  if (els.joinCodeBtn && els.joinCodeInput) {
-    els.joinCodeBtn.addEventListener("click", async () => {
-      const code = els.joinCodeInput.value.trim();
-      if (!/^\d{4}$/.test(code)) { showToast("Digite o código de 4 dígitos"); return; }
-      try {
-        const res = await fetch("/api/code/join", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code })
-        });
-        const data = await res.json();
-        if (data.ok && data.room) {
-          location.search = data.room === "local" ? "" : `?room=${encodeURIComponent(data.room)}`;
-        } else {
-          showToast("Código inválido");
-        }
-      } catch (_) { showToast("Erro ao conectar"); }
-    });
-  }
   if (els.closeCastBtn) els.closeCastBtn.addEventListener("click", () => els.castModal.classList.add("hidden"));
-  if (els.scanLanBtn) els.scanLanBtn.addEventListener("click", scanNetworkDevices);
-  if (els.addManualTvBtn && els.manualTvIp) {
-    els.addManualTvBtn.addEventListener("click", () => {
-      const ip = els.manualTvIp.value.trim();
-      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
-        showToast("Digite um IP válido (ex: 192.168.15.20)");
-        return;
-      }
-      els.castLanDevices.appendChild(renderLanTvRow({ ip, label: "TV Box Manual", controlUrl: "" }));
-      els.manualTvIp.value = "";
-      showToast(`TV ${ip} adicionada`);
-    });
-  }
-  if (els.nativeCastBtn) {
-    els.nativeCastBtn.addEventListener("click", async () => {
-      const vid = els.localVideo;
-      if (vid && vid.remote && typeof vid.remote.prompt === "function") {
-        try { await vid.remote.prompt(); return; } catch (_) {}
-      }
-      if (vid && typeof vid.webkitShowPlaybackTargetPicker === "function") { vid.webkitShowPlaybackTargetPicker(); return; }
-      showToast("Abra o link LAN no navegador da TV ou use Transmitir do Chrome");
-    });
-  }
   if (els.acceptConnectBtn) {
     els.acceptConnectBtn.addEventListener("click", () => {
       els.connectBanner.classList.add("hidden");

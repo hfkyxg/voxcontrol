@@ -18,8 +18,6 @@ async function checkHttp() {
   assert.ok(netInfo.lanUrl && netInfo.lanUrl.startsWith("http://"), "Invalid lanUrl");
   const devs = await (await fetch(`${HTTP_BASE}/api/devices`)).json();
   assert.ok(Array.isArray(devs.devices), "Invalid /api/devices");
-  const disc = await (await fetch(`${HTTP_BASE}/api/discover`)).json();
-  assert.ok(Array.isArray(disc.lanDevices) && Array.isArray(disc.webDevices), "Invalid /api/discover");
   const res0 = await fetch(`${HTTP_BASE}/`);
   assert.equal(res0.headers.get("x-content-type-options"), "nosniff");
   assert.equal(res0.headers.get("x-frame-options"), "DENY");
@@ -40,14 +38,6 @@ async function checkHttp() {
   })).json();
   assert.equal(postRes.ok, true);
   assert.equal(postRes.state.voiceGain, 1.5);
-  const codeRes = await (await fetch(`${HTTP_BASE}/api/code?room=tv_sala`)).json();
-  assert.match(String(codeRes.code), /^\d{4}$/, "Expected 4-digit pairing code");
-  const joinRes = await (await fetch(`${HTTP_BASE}/api/code/join`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code: codeRes.code })
-  })).json();
-  assert.equal(joinRes.room, "tv_sala");
 
   const mediaRes = await (await fetch(`${HTTP_BASE}/api/media`, {
     method: "POST",
@@ -55,13 +45,6 @@ async function checkHttp() {
     body: JSON.stringify({ action: "play" })
   })).json();
   assert.equal(mediaRes.ok, true);
-
-  const upnpRes = await fetch(`${HTTP_BASE}/api/upnp/control`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ controlUrl: "http://8.8.8.8/ctl", action: "Play" })
-  });
-  assert.equal(upnpRes.status, 403, "Expected 403 for public IP SSRF check");
 
   console.log("HTTP_OK:", routes.join(", "));
 }

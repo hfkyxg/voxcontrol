@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <title>VoxControl</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=22" />
+  <link rel="stylesheet" href="style.css?v=23" />
 </head>
 <body>
   <main class="app-shell">
@@ -26,7 +26,7 @@
         </button>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
-        <button id="castBtn" class="btn-pill" type="button">Conectar / Cast</button>
+        <button id="castBtn" class="btn-pill" type="button">Conectar</button>
         <button id="bypassBtn" class="btn-pill" type="button" aria-pressed="false">Bypass</button>
       </div>
     </header>
@@ -49,7 +49,7 @@
     <nav class="nav-tabs" role="tablist" aria-label="Seções">
       <button class="nav-tab active" data-tab="mixer" type="button">Mixer</button>
       <button class="nav-tab" data-tab="media" type="button">Mídia</button>
-      <button class="nav-tab" data-tab="network" type="button">Rede &amp; TV</button>
+      <button class="nav-tab" data-tab="network" type="button">Dispositivos</button>
     </nav>
 
     <!-- Perfis Rápidos -->
@@ -118,7 +118,6 @@
           <input id="localFileInput" type="file" accept="video/*,audio/*" hidden />
         </label>
         <button id="watchLiveBtn" class="btn-secondary" type="button">Assistir Ao Vivo</button>
-        <button id="captureAudioInBtn" class="btn-secondary" type="button">Áudio TV (BT / Cabo)</button>
         <button id="demoBtn" class="btn-secondary" type="button">Testar Demo</button>
       </div>
 
@@ -206,7 +205,7 @@
     <!-- Dispositivos & TV -->
     <details class="card network-details tab-panel hidden-tab" data-panel="network" open>
       <summary>
-        <span>Dispositivos &amp; TV (Mesma Rede)</span>
+        <span>Dispositivos na Mesma Rede</span>
         <span id="clientsBadge" class="muted">1 online</span>
       </summary>
 
@@ -216,8 +215,7 @@
           <select id="deviceKindSelect" class="select-input">
             <option value="PC">PC</option>
             <option value="Celular">Celular</option>
-            <option value="TV">TV</option>
-            <option value="Projetor">Projetor</option>
+            <option value="Tablet">Tablet</option>
           </select>
           <button id="saveDeviceBtn" class="btn-secondary" type="button">Salvar</button>
         </div>
@@ -244,41 +242,30 @@
     </div>
   </div>
 
-  <!-- Modal Cast & Dispositivos na Rede -->
-  <div id="castModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Transmitir e Dispositivos">
+  <!-- Modal Conectar PC <-> Celular -->
+  <div id="castModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Conectar Dispositivos">
     <div class="modal-card">
       <div class="modal-head">
-        <h2>Transmitir &amp; Dispositivos</h2>
+        <h2>Conectar PC &harr; Celular</h2>
         <button id="closeCastBtn" class="btn-pill" type="button">Fechar</button>
       </div>
 
-      <button id="nativeCastBtn" class="btn-primary" type="button" style="width:100%;min-height:44px;font-size:0.95rem;font-weight:600;">
-        Transmitir para TV (Cast / AirPlay)
-      </button>
-
       <div class="modal-section">
         <div class="modal-row-head">
-          <span>TVs &amp; Aparelhos no Wi-Fi</span>
-          <button id="scanLanBtn" class="btn-link" type="button">Buscar TVs</button>
+          <span>Aparelhos Online na Rede</span>
         </div>
-        <div id="castLanDevices" class="devices-list">
-          <div class="muted">Toque em Buscar TVs para controlar volume, mutar e play/pause na TV.</div>
-        </div>
-        <div style="display:flex;gap:6px;margin-top:6px;">
-          <input id="manualTvIp" class="text-input" type="text" placeholder="IP da TV (ex: 192.168.15.20)" style="flex:1;" />
-          <button id="addManualTvBtn" class="btn-secondary" type="button" style="flex:0 0 auto;min-height:34px;padding:6px 12px;">Adicionar</button>
-        </div>
+        <div id="castWebDevices" class="devices-list"></div>
       </div>
 
       <div class="modal-section">
         <div class="modal-row-head">
-          <span>Celular &harr; Computador</span>
+          <span>Abrir no Celular (Mesmo Wi-Fi)</span>
         </div>
-        <div id="castWebDevices" class="devices-list"></div>
+        <p class="muted" style="margin:0;font-size:0.82rem;">Escaneie o QR Code ou abra o link na aba Dispositivos para espelhar e controlar sem delay.</p>
       </div>
     </div>
   </div>
 
-  <script src="app.js?v=22"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

@@ -1,72 +1,93 @@
 <div align="center">
 
-# 🎙️ VoxControl `SAPPHIRE`
+<img src="assets/voxcontrol-banner.png" alt="VoxControl — Espelhamento PC para Celular em 1080p 60fps" width="100%" />
 
-[![Typing SVG](https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=20&duration=3200&pause=1000&color=38BDF8&center=true&vCenter=true&width=680&lines=Espelhamento+PC+%E2%86%94+Celular+em+1080p+%2F+60fps+sem+delay;Separe+Voz%2C+Efeitos+e+M%C3%BAsica+em+Tempo+Real;Di%C3%A1logos+n%C3%ADtidos+sem+explos%C3%B5es+estourando+de+madrugada)](https://github.com/hfkyxg/voxcontrol)
+<br /><br />
+
+# VoxControl `SAPPHIRE`
+
+**Espelhamento PC ↔ Celular em 1080p / 60fps sem delay + Mixer de Áudio em Tempo Real.**
 
 <p>
-  <img src="https://img.shields.io/badge/1080p-60FPS%20Fluido-3B82F6?style=for-the-badge&logo=webrtc&logoColor=white" alt="1080p 60FPS" />
-  <img src="https://img.shields.io/badge/WebRTC-Zero%20Delay-38BDF8?style=for-the-badge" alt="WebRTC Zero Delay" />
-  <img src="https://img.shields.io/badge/DSP-3%20Faixas%20Em%20Tempo%20Real-0EA5E9?style=for-the-badge" alt="DSP 3 Faixas" />
-  <img src="https://img.shields.io/badge/Node.js-Zero%20Deps-10B981?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js Zero Deps" />
-  <img src="https://img.shields.io/badge/PWA-PC%20%E2%86%94%20Celular-6366F1?style=for-the-badge" alt="PWA PC e Celular" />
-  <img src="https://img.shields.io/badge/OWASP-Hardened-0F172A?style=for-the-badge" alt="OWASP Hardened" />
+  <img src="https://img.shields.io/badge/1080p-60FPS%20Fluido-3B82F6?style=for-the-badge" alt="1080p 60FPS" />
+  <img src="https://img.shields.io/badge/WebRTC-0ms%20Delay-38BDF8?style=for-the-badge" alt="WebRTC 0ms" />
+  <img src="https://img.shields.io/badge/DSP-3%20Faixas-0EA5E9?style=for-the-badge" alt="DSP 3 Faixas" />
+  <img src="https://img.shields.io/badge/Node.js-Zero%20Deps-10B981?style=for-the-badge" alt="Node.js Zero Deps" />
+  <img src="https://img.shields.io/badge/PWA-PC%20%E2%86%94%20Celular-6366F1?style=for-the-badge" alt="PWA" />
 </p>
 
-**Assista ao que está rodando no seu computador direto no celular — com controle total sobre Voz (Diálogos), Efeitos (SFX) e Música em tempo real.**
+[Destaques](#-destaques) • [Mixer de Áudio](#-motor-de-áudio-em-3-faixas) • [Tela Cheia](#-experiência-cinema-no-celular) • [Como Usar](#-comece-em-30-segundos) • [Arquitetura](#-arquitetura--segurança)
 
 </div>
 
 ---
 
-## 📸 Aplicação na Prática
+## ✨ Destaques
+
+| ⚡ Fluidez 1080p / 60fps Sem Delay | 🗣️ Diálogos Nítidos até 250% | 📱 Controle Total pelo Celular |
+| :--- | :--- | :--- |
+| Transmissão WebRTC LAN configurada em `12 Mbps`, `contentHint = "motion"`, `maintain-framerate` e `playoutDelayHint = 0`. | Separação em tempo real de **Voz**, **Efeitos (SFX)** e **Música** com *Auto-Ducking* inteligente. | Pause, avance `+10s`, pule aberturas, ajuste brilho e escolha se o som toca no **Celular**, **PC** ou **Ambos**. |
+
+---
+
+## 🎚️ Motor de Áudio em 3 Faixas
 
 <div align="center">
-
-| Espelhamento ao Vivo (`1920×1080`) & Controle Remoto | Identidade Visual Sapphire OLED |
-| :---: | :---: |
-| <img src="assets/voxcontrol-live.png" alt="VoxControl Live Mirroring" width="460" /> | <img src="assets/voxcontrol-hero.png" alt="VoxControl Hero" width="460" /> |
-| *Captura real do player espelhando mídia com conexão ativa entre dispositivos* | *Interface minimalista focada em contraste, clareza e resposta imediata* |
-
+  <img src="assets/voxcontrol-mixer.png" alt="VoxControl Mixer de 3 Faixas" width="100%" />
 </div>
 
----
+<br />
 
-## 🎯 A Dor que o VoxControl Resolve
+Controle cada camada do áudio enquanto assiste, sem duplicação de som e sem atraso:
 
-| Sem VoxControl | Com VoxControl |
+| Controle | Função |
 | :--- | :--- |
-| 🔇 Diálogos baixos e abafados em filmes e séries | 🗣️ **Voz até 250%** com isolamento vocal em cascata (`280 Hz – 3.2 kHz`) |
-| 💥 Explosões e trilhas estourando o volume de madrugada | 🌙 **Modo Noturno + Auto-Ducking** que abaixa efeitos quando alguém fala |
-| 📱 Levantar do sofá para pausar, voltar ou ajustar o PC | 🎛️ **Controle completo pelo celular** sincronizado em menos de `2 ms` |
-| 🐢 Espelhamento travado, pixelado ou com atraso de áudio | ⚡ **1080p @ 60fps (`12 Mbps`)** com `playoutDelayHint = 0` e `contentHint = "motion"` |
-| 🔊 Áudio preso em um único aparelho | 🔀 **Escolha a saída**: toque no **Celular**, no **PC** ou em **Ambos** |
+| **Voz (`0% – 250%`)** | Isolamento vocal em cascata 24 dB/oct (`280 Hz – 3.2 kHz`) para falas cristalinas |
+| **Efeitos / SFX (`0% – 200%`)** | Reduz ou realça explosões, tiros e impactos de grave |
+| **Música (`0% – 200%`)** | Ajusta trilha sonora e ambiência de forma independente |
+| **Priorizar Diálogos** | *Auto-Ducking* em tempo real que abaixa música e efeitos para `35%` quando alguém fala |
+| **Bypass (A/B)** | Compara instantaneamente o áudio original com o áudio processado |
+
+**Perfis Rápidos:** `Equilibrado` • `Só Voz` • `Modo Noturno` (compressão `-28 dB / 12:1` contra picos de madrugada) • `Cinema`
 
 ---
 
-## 🎚️ Mixer de 3 Faixas & Perfis Rápidos
+## 🎬 Experiência Cinema no Celular
 
-Controle cada camada do som de forma independente enquanto assiste:
+<div align="center">
+  <img src="assets/voxcontrol-fullscreen.png" alt="VoxControl Modo Tela Cheia no Celular" width="100%" />
+</div>
 
-- **🗣️ Voz (`0% – 250%`)**: Realça falas e diálogos com filtro passa-banda 24 dB/oct.
-- **💥 Efeitos / SFX (`0% – 200%`)**: Controla impactos, tiros, explosões e graves.
-- **🎵 Música (`0% – 200%`)**: Controla trilha sonora e ambiência sem abafar quem fala.
-- **🎙️ Priorizar Diálogos (Auto-Ducking)**: Detector de voz em tempo real que reduz música e efeitos automaticamente para `35%` durante as falas.
-- **🔁 Bypass (A/B)**: Compare instantaneamente o áudio original com o áudio processado.
+<br />
 
-| Perfil | Objetivo |
-| :--- | :--- |
-| **Equilibrado** | Ganho padrão (`100%`) com clareza vocal leve |
-| **Só Voz** | Máxima nitidez de diálogos reduzindo música e efeitos |
-| **Modo Noturno** | Compressão rápida (`-28 dB / 12:1`) contra picos de madrugada |
-| **Cinema** | Presença envolvente mantendo diálogos sempre à frente |
+- **HUD Tela Cheia Imersivo**: controles rápidos de **Play/Pause**, **-10s**, **+10s**, **Pular Abertura (+85s)**, **Velocidade** e **Travar Tela**.
+- **Modo Flutuar (Picture-in-Picture)**: minimize o navegador e continue assistindo em janela flutuante no celular.
+- **Qualidade Visual**: **Realce HD**, **Preencher / Zoom Cinema**, **Brilho**, **Contraste** e **Saturação** sincronizados.
+- **Saída de Áudio Livre**: alterne a qualquer momento entre **Celular**, **PC** ou **Ambos**.
 
 ---
 
-## 🧩 Arquitetura & Recursos (Clique para expandir)
+## 🚀 Comece em 30 Segundos
+
+1. **Inicie o servidor local**:
+   ```powershell
+   cd receiver-node
+   node server.js
+   ```
+2. **Abra no PC**: acesse `http://localhost:8080`, clique em **Capturar Streaming** (ou **Abrir Vídeo**) e marque compartilhar áudio da guia.
+3. **Conecte o Celular**: no mesmo Wi-Fi, escaneie o **QR Code** na aba **Dispositivos** ou acesse o link LAN exibido.
+
+Para validar todos os endpoints e a sincronização WebSocket (`< 2 ms`):
+```powershell
+node tests/verify.mjs
+```
+
+---
+
+## 🧩 Arquitetura & Segurança
 
 <details>
-<summary><b>⚡ Arquitetura de Latência Zero (Diagrama)</b></summary>
+<summary><b>Ver diagrama de latência zero e camadas de proteção</b></summary>
 
 <br />
 
@@ -79,45 +100,12 @@ flowchart LR
     E -->|STATE_SYNC / MEDIA_CMD| A
 ```
 
-</details>
-
-<details>
-<summary><b>🎬 Player Estilo Streaming & Tela Cheia</b></summary>
-
-- **Tela Cheia Imersiva**: HUD em 3 zonas com controles de **Play/Pause**, **-10s**, **+10s**, **Pular Abertura (+85s)**, **Velocidade** e **Travar Tela**.
-- **Modo Flutuar (Picture-in-Picture)**: Continue assistindo em janela flutuante mesmo ao minimizar o navegador ou usar outros apps no celular.
-- **Ajustes de Imagem**: **Realce HD**, **Preencher / Zoom Cinema**, **Brilho**, **Contraste** e **Saturação** sincronizados.
+- **100% Local**: todo o tráfego fica na sua rede Wi-Fi, sem nuvem externa.
+- **Segurança OWASP**: isolamento por sala (`?room=`), *rate limiting*, sanitização de estado e cabeçalhos `CSP`, `X-Frame-Options: DENY`, `nosniff` e `Cache-Control: no-store`.
 
 </details>
-
-<details>
-<summary><b>🔒 Segurança & Privacidade na Rede Local</b></summary>
-
-- **100% Local**: Tudo roda direto no seu Wi-Fi, sem nuvem externa e sem depender de serviços de terceiros.
-- **Isolamento por Sala (`?room=`)**: Cada sessão pode ser isolada por sala, com validação de entrada, *rate limiting* e cabeçalhos **OWASP** (`CSP`, `X-Frame-Options: DENY`, `nosniff`, `Cache-Control: no-store`).
-
-</details>
-
----
-
-## 🚀 Como Usar em 3 Passos
-
-1. **Inicie o servidor**:
-   ```powershell
-   cd receiver-node
-   node server.js
-   ```
-2. **Abra no PC**: acesse `http://localhost:8080`, clique em **Capturar Streaming** (ou **Abrir Vídeo**) e selecione a guia com áudio.
-3. **Conecte o Celular**: no mesmo Wi-Fi, escaneie o **QR Code** na aba **Dispositivos** (ou abra o link LAN exibido) e aceite a conexão.
-
----
-
-## 🧪 Testes Automatizados
-
-```powershell
-node tests/verify.mjs
-```
 
 <div align="center">
-  <sub>Desenvolvido por <a href="https://github.com/hfkyxg">hfkyxg</a> • Sapphire Edition</sub>
+  <br />
+  <sub>Desenvolvido por <a href="https://github.com/hfkyxg">hfkyxg</a> • VoxControl Sapphire</sub>
 </div>

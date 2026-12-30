@@ -986,6 +986,83 @@
     });
   }
 
+  function renderLanTvRow(d) {
+    const row = document.createElement("div");
+    row.className = "device-item";
+    row.style.flexDirection = "column";
+    row.style.alignItems = "stretch";
+    row.style.gap = "8px";
+
+    const top = document.createElement("div");
+    top.style.display = "flex";
+    top.style.justifyContent = "space-between";
+    const title = document.createElement("span");
+    title.textContent = `${d.label} (${d.ip})`;
+    const tag = document.createElement("span");
+    tag.textContent = d.controlUrl ? "Volume UPnP" : "Wi-Fi";
+    top.appendChild(title);
+    top.appendChild(tag);
+    row.appendChild(top);
+
+    if (d.controlUrl) {
+      const ctrlRow = document.createElement("div");
+      ctrlRow.style.display = "flex";
+      ctrlRow.style.alignItems = "center";
+      ctrlRow.style.gap = "8px";
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "100";
+      slider.value = "50";
+      slider.style.flex = "1";
+      slider.addEventListener("input", () => {
+        fetch("/api/upnp/volume", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ controlUrl: d.controlUrl, volume: Number(slider.value) })
+        }).catch(() => {});
+      });
+      const muteBtn = document.createElement("button");
+      muteBtn.type = "button";
+      muteBtn.className = "btn-pill";
+      muteBtn.textContent = "Mutar";
+      let muted = false;
+      muteBtn.addEventListener("click", () => {
+        muted = !muted;
+        muteBtn.textContent = muted ? "Desmutar" : "Mutar";
+        fetch("/api/upnp/volume", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ controlUrl: d.controlUrl, mute: muted })
+        }).catch(() => {});
+      });
+      ctrlRow.appendChild(slider);
+      ctrlRow.appendChild(muteBtn);
+      row.appendChild(ctrlRow);
+    }
+
+    const actions = document.createElement("div");
+    actions.style.display = "flex";
+    actions.style.gap = "6px";
+    const castNowBtn = document.createElement("button");
+    castNowBtn.type = "button";
+    castNowBtn.className = "btn-pill";
+    castNowBtn.textContent = "Transmitir (Cast)";
+    castNowBtn.addEventListener("click", () => { if (els.nativeCastBtn) els.nativeCastBtn.click(); });
+    const copyTvBtn = document.createElement("button");
+    copyTvBtn.type = "button";
+    copyTvBtn.className = "btn-pill";
+    copyTvBtn.textContent = "Usar na TV";
+    copyTvBtn.addEventListener("click", () => {
+      navigator.clipboard?.writeText(els.lanUrlText.textContent).catch(() => {});
+      showToast("Link copiado! Abra no navegador da TV");
+    });
+    actions.appendChild(castNowBtn);
+    actions.appendChild(copyTvBtn);
+    row.appendChild(actions);
+    return row;
+  }
+
   async function scanNetworkDevices() {
     if (els.castLanDevices) els.castLanDevices.innerHTML = `<div class="muted">Escaneando rede Wi-Fi...</div>`;
     try {
@@ -1017,62 +1094,7 @@
         if (list.length === 0) {
           els.castLanDevices.innerHTML = `<div class="muted">Nenhuma TV UPnP/DLNA respondeu. Use o QR Code ou Transmitir.</div>`;
         } else {
-          list.forEach((d) => {
-            const row = document.createElement("div");
-            row.className = "device-item";
-            row.style.flexDirection = "column";
-            row.style.alignItems = "stretch";
-            row.style.gap = "8px";
-
-            const top = document.createElement("div");
-            top.style.display = "flex";
-            top.style.justifyContent = "space-between";
-            const title = document.createElement("span");
-            title.textContent = `${d.label} (${d.ip})`;
-            const tag = document.createElement("span");
-            tag.textContent = d.controlUrl ? "Volume UPnP" : "Wi-Fi";
-            top.appendChild(title);
-            top.appendChild(tag);
-            row.appendChild(top);
-
-            if (d.controlUrl) {
-              const ctrlRow = document.createElement("div");
-              ctrlRow.style.display = "flex";
-              ctrlRow.style.alignItems = "center";
-              ctrlRow.style.gap = "8px";
-              const slider = document.createElement("input");
-              slider.type = "range";
-              slider.min = "0";
-              slider.max = "100";
-              slider.value = "50";
-              slider.style.flex = "1";
-              slider.addEventListener("input", () => {
-                fetch("/api/upnp/volume", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ controlUrl: d.controlUrl, volume: Number(slider.value) })
-                }).catch(() => {});
-              });
-              const muteBtn = document.createElement("button");
-              muteBtn.type = "button";
-              muteBtn.className = "btn-pill";
-              muteBtn.textContent = "Mutar";
-              let muted = false;
-              muteBtn.addEventListener("click", () => {
-                muted = !muted;
-                muteBtn.textContent = muted ? "Desmutar" : "Mutar";
-                fetch("/api/upnp/volume", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ controlUrl: d.controlUrl, mute: muted })
-                }).catch(() => {});
-              });
-              ctrlRow.appendChild(slider);
-              ctrlRow.appendChild(muteBtn);
-              row.appendChild(ctrlRow);
-            }
-            els.castLanDevices.appendChild(row);
-          });
+          list.forEach((d) => els.castLanDevices.appendChild(renderLanTvRow(d)));
         }
       }
     } catch (_) {}
@@ -1088,10 +1110,7 @@
         showToast("Digite um IP válido (ex: 192.168.15.20)");
         return;
       }
-      const row = document.createElement("div");
-      row.className = "device-item";
-      row.innerHTML = `<span>TV Box Manual (${ip})</span><span>Wi-Fi</span>`;
-      els.castLanDevices.appendChild(row);
+      els.castLanDevices.appendChild(renderLanTvRow({ ip, label: "TV Box Manual", controlUrl: "" }));
       els.manualTvIp.value = "";
       showToast(`TV ${ip} adicionada`);
     });

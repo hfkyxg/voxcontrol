@@ -1103,6 +1103,27 @@
       row.appendChild(rokuRow);
     }
 
+    if (d.avTransportUrl) {
+      const avRow = document.createElement("div");
+      avRow.style.display = "flex";
+      avRow.style.gap = "6px";
+      [["Play TV", "Play"], ["Pausar TV", "Pause"]].forEach(([lbl, act]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn-pill";
+        b.textContent = lbl;
+        b.addEventListener("click", () => {
+          fetch("/api/upnp/control", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ avTransportUrl: d.avTransportUrl, action: act })
+          }).catch(() => {});
+        });
+        avRow.appendChild(b);
+      });
+      row.appendChild(avRow);
+    }
+
     const actions = document.createElement("div");
     actions.style.display = "flex";
     actions.style.gap = "6px";

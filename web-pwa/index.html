@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <title>VoxControl</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
 </head>
 <body>
   <main class="app-shell">
@@ -244,52 +244,40 @@
   </div>
 
   <!-- Modal Cast & Dispositivos na Rede -->
-  <div id="castModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Conectar e Transmitir">
+  <div id="castModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Transmitir e Dispositivos">
     <div class="modal-card">
       <div class="modal-head">
-        <h2>Conectar &amp; Transmitir (Zero Instalação)</h2>
+        <h2>Transmitir &amp; Dispositivos</h2>
         <button id="closeCastBtn" class="btn-pill" type="button">Fechar</button>
       </div>
 
-      <div class="modal-section">
-        <div class="modal-row-head">
-          <span>Código da TV (4 Dígitos — Estilo YouTube)</span>
-          <strong id="myPairingCode" style="font-size:0.95rem;letter-spacing:0.15em;color:#38bdf8;">----</strong>
-        </div>
-        <div style="display:flex;gap:6px;">
-          <input id="joinCodeInput" class="text-input" type="text" maxlength="4" placeholder="Digite o código de 4 dígitos da TV" style="flex:1;" />
-          <button id="joinCodeBtn" class="btn-primary" type="button" style="flex:0 0 auto;min-height:34px;padding:6px 14px;">Conectar</button>
-        </div>
-      </div>
+      <button id="nativeCastBtn" class="btn-primary" type="button" style="width:100%;min-height:44px;font-size:0.95rem;font-weight:600;">
+        Transmitir para TV (Cast / AirPlay)
+      </button>
 
       <div class="modal-section">
         <div class="modal-row-head">
-          <span>Dispositivos VoxControl Online</span>
-          <button id="scanLanBtn" class="btn-link" type="button">Escanear Rede</button>
-        </div>
-        <div id="castWebDevices" class="devices-list"></div>
-      </div>
-
-      <div class="modal-section">
-        <div class="modal-row-head">
-          <span>TVs &amp; Aparelhos no Wi-Fi (SSDP/UPnP)</span>
-          <button id="nativeCastBtn" class="btn-link" type="button">Transmitir (Cast/AirPlay)</button>
+          <span>TVs &amp; Aparelhos no Wi-Fi</span>
+          <button id="scanLanBtn" class="btn-link" type="button">Buscar TVs</button>
         </div>
         <div id="castLanDevices" class="devices-list">
-          <div class="muted">Clique em Escanear Rede para buscar TVs...</div>
+          <div class="muted">Toque em Buscar TVs para controlar volume, mutar e play/pause na TV.</div>
         </div>
-        <div style="display:flex;gap:6px;margin-top:4px;">
-          <input id="manualTvIp" class="text-input" type="text" placeholder="Ou digite o IP da TV Box (ex: 192.168.15.20)" style="flex:1;" />
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <input id="manualTvIp" class="text-input" type="text" placeholder="IP da TV (ex: 192.168.15.20)" style="flex:1;" />
           <button id="addManualTvBtn" class="btn-secondary" type="button" style="flex:0 0 auto;min-height:34px;padding:6px 12px;">Adicionar</button>
         </div>
       </div>
 
-      <p class="muted" style="font-size:0.74rem;line-height:1.4;">
-        Sem instalar nada: abra o link ou QR Code na TV, celular ou notebook para controlar e sincronizar o áudio instantaneamente.
-      </p>
+      <div class="modal-section">
+        <div class="modal-row-head">
+          <span>Celular &harr; Computador</span>
+        </div>
+        <div id="castWebDevices" class="devices-list"></div>
+      </div>
     </div>
   </div>
 
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>

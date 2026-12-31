@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <title>VoxControl</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=25" />
+  <link rel="stylesheet" href="style.css?v=26" />
 </head>
 <body>
   <main class="app-shell">
@@ -145,6 +145,7 @@
             <button id="fsPlayPauseBtn" class="fs-circle-btn fs-play-big" type="button" title="Play / Pause"></button>
             <button id="fsSeekFwdBtn" class="fs-circle-btn" type="button" title="+10s">+10s</button>
             <button id="fsSkipIntroBtn" class="btn-pill" type="button" style="background:rgba(255,255,255,0.14);">Pular Abertura</button>
+            <button id="fsNextEpBtn" class="btn-pill" type="button" style="background:rgba(59,130,246,0.28);">Próximo Ep.</button>
           </div>
 
           <div class="fs-bottom-bar">
@@ -173,7 +174,26 @@
         <button id="pipBtn" class="btn-secondary" type="button">Flutuar</button>
         <button id="fullscreenBtn" class="btn-secondary" type="button">Tela Cheia</button>
       </div>
-      <button id="skipIntroBtn" class="btn-secondary" type="button" style="width:100%;margin-top:6px;">Pular Abertura (+85s)</button>
+      <div style="display:flex;gap:8px;margin-top:6px;">
+        <button id="skipIntroBtn" class="btn-secondary" type="button" style="flex:1;">Pular Abertura (+85s)</button>
+        <button id="nextEpBtn" class="btn-secondary" type="button" style="flex:1;">Próximo Episódio</button>
+      </div>
+      <div class="stem-group" style="margin-top:10px;">
+        <div class="stem-head">
+          <label for="remoteSearchInput">Trocar Filme / Série <small>Abre no PC</small></label>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:4px;">
+          <input id="remoteSearchInput" class="text-input" type="text" placeholder="Nome do filme/série ou URL..." style="flex:1;" />
+          <button id="remoteSearchBtn" class="btn-primary" type="button" style="flex:0 0 auto;min-height:34px;padding:6px 14px;">Abrir</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+          <button class="btn-pill quick-site-btn" data-url="https://www.youtube.com" type="button">YouTube</button>
+          <button class="btn-pill quick-site-btn" data-url="https://www.netflix.com" type="button">Netflix</button>
+          <button class="btn-pill quick-site-btn" data-url="https://www.primevideo.com" type="button">Prime Video</button>
+          <button class="btn-pill quick-site-btn" data-url="https://www.disneyplus.com" type="button">Disney+</button>
+          <button class="btn-pill quick-site-btn" data-url="https://pobreflix.mba" type="button">Pobreflix</button>
+        </div>
+      </div>
       <div class="stem-group" style="margin-top:10px;">
         <div class="stem-head">
           <label for="brightnessRange">Brilho</label>
@@ -266,6 +286,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=25"></script>
+  <script src="app.js?v=26"></script>
 </body>
 </html>

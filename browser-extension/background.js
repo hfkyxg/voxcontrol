@@ -36,6 +36,21 @@
       ws.addEventListener("message", (event) => {
         try {
           const msg = JSON.parse(event.data);
+          if (msg && msg.type === "MEDIA_CONTROL" && (msg.action === "openUrl" || msg.action === "searchMedia")) {
+            const rawVal = String(msg.value || "").trim();
+            if (!rawVal) return;
+            const targetUrl = /^https?:\/\//i.test(rawVal)
+              ? rawVal
+              : `https://www.google.com/search?q=${encodeURIComponent(rawVal)}`;
+            chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
+              if (Array.isArray(tabs) && tabs[0] && tabs[0].id) {
+                chrome.tabs.update(tabs[0].id, { url: targetUrl });
+              } else {
+                chrome.tabs.create({ url: targetUrl });
+              }
+            });
+            return;
+          }
           if (msg && (msg.type === "MEDIA_CONTROL" || msg.type === "STATE_SYNC")) {
             broadcastToTabs(msg);
           }
@@ -48,7 +63,13 @@
         if (!reconnectTimer) {
           reconnectTimer = setTimeout(() => {
             reconnectTimer = null;
-            connect();
+            chrome.runtime.onMessage.addListener((msg) => {
+    if (msg && msg.type === "MEDIA_PROGRESS" && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(msg));
+    }
+  });
+
+  connect();
           }, 2000);
         }
       });
@@ -58,6 +79,12 @@
       });
     } catch (_) {}
   }
+
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg && msg.type === "MEDIA_PROGRESS" && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(msg));
+    }
+  });
 
   connect();
 })();

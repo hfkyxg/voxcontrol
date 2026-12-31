@@ -55,6 +55,11 @@
     seekFwdBtn: document.getElementById("seekFwdBtn"),
     skipIntroBtn: document.getElementById("skipIntroBtn"),
     fsSkipIntroBtn: document.getElementById("fsSkipIntroBtn"),
+    nextEpBtn: document.getElementById("nextEpBtn"),
+    fsNextEpBtn: document.getElementById("fsNextEpBtn"),
+    remoteSearchInput: document.getElementById("remoteSearchInput"),
+    remoteSearchBtn: document.getElementById("remoteSearchBtn"),
+    fsTitle: document.getElementById("fsTitle"),
     speedBtn: document.getElementById("speedBtn"),
     brightnessRange: document.getElementById("brightnessRange"),
     brightnessOut: document.getElementById("brightnessOut"),
@@ -549,6 +554,8 @@
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
+  let remoteMediaProgress = { currentTime: 0, duration: 0, ts: 0 };
+
   if (els.localVideo) {
     els.localVideo.disablePictureInPicture = false;
     const syncPlayLabel = () => {
@@ -559,6 +566,7 @@
     els.localVideo.addEventListener("play", syncPlayLabel);
     els.localVideo.addEventListener("pause", syncPlayLabel);
     els.localVideo.addEventListener("timeupdate", () => {
+      if (Date.now() - remoteMediaProgress.ts < 5000 && remoteMediaProgress.duration > 0) return;
       const cur = els.localVideo.currentTime || 0;
       const dur = els.localVideo.duration || 0;
       if (els.fsTimeCur) els.fsTimeCur.textContent = formatTime(cur);
@@ -578,10 +586,13 @@
   if (els.fsSeekBar) {
     els.fsSeekBar.addEventListener("input", (e) => {
       const pct = parseFloat(e.target.value);
-      const dur = els.localVideo ? els.localVideo.duration : 0;
+      const dur = (Date.now() - remoteMediaProgress.ts < 10000 && remoteMediaProgress.duration > 0)
+        ? remoteMediaProgress.duration
+        : (els.localVideo ? els.localVideo.duration : 0);
       if (dur > 0 && Number.isFinite(dur)) {
         const targetTime = (pct / 100) * dur;
-        els.localVideo.currentTime = targetTime;
+        if (els.localVideo && !els.localVideo.srcObject) els.localVideo.currentTime = targetTime;
+        if (els.fsTimeCur) els.fsTimeCur.textContent = formatTime(targetTime);
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: "MEDIA_CONTROL", action: "seekTo", value: targetTime, targetDeviceId }));
         }
@@ -593,6 +604,25 @@
   if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.addEventListener("click", () => sendMediaControl("togglePlay"));
   if (els.seekBackBtn) els.seekBackBtn.addEventListener("click", () => sendMediaControl("seek", -10));
   if (els.fsSeekBackBtn) els.fsSeekBackBtn.addEventListener("click", () => sendMediaControl("seek", -10));
+  if (els.nextEpBtn) els.nextEpBtn.addEventListener("click", () => sendMediaControl("nextEpisode"));
+  if (els.fsNextEpBtn) els.fsNextEpBtn.addEventListener("click", () => sendMediaControl("nextEpisode"));
+
+  function openRemoteMedia(queryOrUrl) {
+    const val = String(queryOrUrl || "").trim();
+    if (!val) return;
+    const action = /^https?:\/\//i.test(val) ? "openUrl" : "searchMedia";
+    sendMediaControl(action, val);
+    showToast("Abrindo no navegador do PC...");
+  }
+  if (els.remoteSearchBtn && els.remoteSearchInput) {
+    els.remoteSearchBtn.addEventListener("click", () => openRemoteMedia(els.remoteSearchInput.value));
+    els.remoteSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") openRemoteMedia(els.remoteSearchInput.value);
+    });
+  }
+  document.querySelectorAll(".quick-site-btn").forEach((btn) => {
+    btn.addEventListener("click", () => openRemoteMedia(btn.dataset.url));
+  });
   if (els.seekFwdBtn) els.seekFwdBtn.addEventListener("click", () => sendMediaControl("seek", 10));
   if (els.fsSeekFwdBtn) els.fsSeekFwdBtn.addEventListener("click", () => sendMediaControl("seek", 10));
   if (els.skipIntroBtn) els.skipIntroBtn.addEventListener("click", () => sendMediaControl("skipIntro", 85));
@@ -1256,6 +1286,22 @@
           }
         } else if (msg.type === "MEDIA_CONTROL") {
           applyLocalMediaControl(msg.action, msg.value);
+        } else if (msg.type === "MEDIA_PROGRESS") {
+          const cur = Number(msg.currentTime) || 0;
+          const dur = Number(msg.duration) || 0;
+          remoteMediaProgress = { currentTime: cur, duration: dur, ts: Date.now() };
+          if (els.fsTimeCur) els.fsTimeCur.textContent = formatTime(cur);
+          if (els.fsTimeDur) els.fsTimeDur.textContent = dur > 0 ? formatTime(dur) : "AO VIVO";
+          if (els.fsSeekBar && dur > 0) {
+            const pct = Math.min(100, Math.max(0, (cur / dur) * 100));
+            els.fsSeekBar.value = pct;
+            els.fsSeekBar.style.setProperty("--pct", `${pct}%`);
+          }
+          if (els.fsTitle && msg.title) els.fsTitle.textContent = msg.title;
+          if (typeof msg.paused === "boolean") {
+            if (els.playPauseBtn) els.playPauseBtn.innerHTML = msg.paused ? `${SVG_PLAY}<span>Continuar</span>` : `${SVG_PAUSE}<span>Pausar</span>`;
+            if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.innerHTML = msg.paused ? SVG_PLAY : SVG_PAUSE;
+          }
         } else if (msg.type === "WEBRTC_WATCH" && msg.fromId !== deviceIdentity.id) {
           handleWebRtcWatch(msg.fromId);
         } else if (msg.type === "WEBRTC_OFFER" && msg.fromId !== deviceIdentity.id) {

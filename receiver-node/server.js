@@ -462,10 +462,26 @@ function handleWsUpgrade(req, socket) {
           saveLocalState(room);
           broadcastState(room, socket, "all");
         } else if (msg.type === "MEDIA_CONTROL" && msg.action) {
+          const action = sanitizeText(msg.action, 20);
+          const value = (action === "openUrl" || action === "searchMedia")
+            ? String(msg.value || "").trim().slice(0, 512)
+            : clampNum(msg.value, -36000, 36000, 0);
           const frame = encodeWsText(JSON.stringify({
             type: "MEDIA_CONTROL",
-            action: sanitizeText(msg.action, 20),
-            value: clampNum(msg.value, -36000, 36000, 0)
+            action,
+            value
+          }));
+          for (const sock of room.wsClients) {
+            if (sock === socket || sock.destroyed) continue;
+            sock.write(frame);
+          }
+        } else if (msg.type === "MEDIA_PROGRESS") {
+          const frame = encodeWsText(JSON.stringify({
+            type: "MEDIA_PROGRESS",
+            currentTime: clampNum(msg.currentTime, 0, 86400, 0),
+            duration: clampNum(msg.duration, 0, 86400, 0),
+            paused: Boolean(msg.paused),
+            title: sanitizeText(msg.title || "", 80)
           }));
           for (const sock of room.wsClients) {
             if (sock === socket || sock.destroyed) continue;

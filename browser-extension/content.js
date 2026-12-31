@@ -165,6 +165,40 @@
     return videos[0];
   }
 
+  function triggerNextEpisode() {
+    const nextBtn = Array.from(document.querySelectorAll("button, a, [role='button']")).find((el) => {
+      const txt = `${el.textContent || ""} ${el.getAttribute("aria-label") || ""} ${el.getAttribute("title") || ""}`;
+      return /pr[oó]ximo epis[oó]dio|next episode|pr[oó]ximo ep|next ep|ep\.?\s*seguinte|pr[oó]ximo/i.test(txt);
+    });
+    if (nextBtn) {
+      nextBtn.click();
+      return true;
+    }
+    return false;
+  }
+
+  // Auto-advance to next episode when video ends
+  document.addEventListener("ended", (e) => {
+    if (e.target && e.target.tagName === "VIDEO") {
+      setTimeout(() => triggerNextEpisode(), 3000);
+    }
+  }, true);
+
+  // Sync real video time & duration every 1s to VoxControl
+  setInterval(() => {
+    const vid = findActiveVideo();
+    if (!vid || vid.readyState <= 0) return;
+    try {
+      chrome.runtime.sendMessage({
+        type: "MEDIA_PROGRESS",
+        currentTime: vid.currentTime || 0,
+        duration: Number.isFinite(vid.duration) ? vid.duration : 0,
+        paused: Boolean(vid.paused),
+        title: document.title || ""
+      }).catch(() => {});
+    } catch (_) {}
+  }, 1000);
+
   if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg && msg.type === "VOX_SET_PARAMS" && msg.payload) {
@@ -176,6 +210,10 @@
         hookMediaElements();
         sendResponse({ ok: true, hookedCount });
       } else if (msg && msg.type === "MEDIA_CONTROL") {
+        if (msg.action === "nextEpisode") {
+          triggerNextEpisode();
+          return;
+        }
         const vid = findActiveVideo();
         if (!vid) return;
         if (msg.action === "togglePlay") {

@@ -110,10 +110,14 @@
   const rtcPeers = new Map();
   const connectedViewers = new Set();
 
+  let hasSavedState = false;
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return { ...PRESETS.default, ...JSON.parse(raw) };
+      if (raw) {
+        hasSavedState = true;
+        return { ...PRESETS.default, ...JSON.parse(raw) };
+      }
     } catch (_) {}
     return { ...PRESETS.default };
   }
@@ -794,7 +798,7 @@
         return;
       }
       stream.getVideoTracks().forEach((t) => {
-        if ("contentHint" in t) t.contentHint = "motion";
+        if ("contentHint" in t) t.contentHint = "detail";
       });
       isViewerMode = false;
       activeStream = stream;
@@ -867,8 +871,18 @@
         ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: deviceIdentity.id, targetDeviceId: viewerId, candidate: e.candidate }));
       }
     };
+  function boostVideoSdp(sdp) {
+    if (!sdp) return sdp;
+    let out = sdp.replace(/(m=video .*\r\n)/, "$1b=AS:15000\r\n");
+    out = out.replace(/(a=fmtp:\d+ .*)\r\n/g, (line, p1) => {
+      if (p1.includes("x-google-start-bitrate")) return line;
+      return `${p1};x-google-start-bitrate=8000;x-google-min-bitrate=4000;x-google-max-bitrate=15000\r\n`;
+    });
+    return out;
+  }
+
     const offer = await pc.createOffer();
-    offer.sdp = offer.sdp.replace(/(m=video .*\r\n)/, "$1b=AS:12000\r\n");
+    offer.sdp = boostVideoSdp(offer.sdp);
     await pc.setLocalDescription(offer);
 
     pc.getSenders().forEach((sender) => {
@@ -877,9 +891,9 @@
         const params = sender.getParameters();
         if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
         if (sender.track.kind === "video") {
-          params.degradationPreference = "maintain-framerate";
-          params.encodings[0].maxBitrate = 12000000;
-          params.encodings[0].maxFramerate = 60;
+          params.degradationPreference = "maintain-resolution";
+          params.encodings[0].maxBitrate = 15000000;
+          params.encodings[0].maxFramerate = 30;
           params.encodings[0].scaleResolutionDownBy = 1.0;
           params.encodings[0].priority = "high";
           params.encodings[0].networkPriority = "high";
@@ -927,6 +941,7 @@
     };
     await pc.setRemoteDescription(new RTCSessionDescription(sdp));
     const answer = await pc.createAnswer();
+    answer.sdp = boostVideoSdp(answer.sdp);
     await pc.setLocalDescription(answer);
     ws.send(JSON.stringify({ type: "WEBRTC_ANSWER", fromId: deviceIdentity.id, targetDeviceId: broadcasterId, sdp: pc.localDescription }));
   }
@@ -1232,7 +1247,13 @@
         const msg = JSON.parse(event.data);
         if (msg.type === "STATE_SYNC") {
           if (typeof msg.clients === "number") els.clientsBadge.textContent = `${msg.clients} online`;
-          if (msg.payload) setState(msg.payload, false);
+          if (msg.clients <= 1 && hasSavedState) {
+            hasSavedState = false;
+            sendWsState();
+          } else if (msg.payload) {
+            hasSavedState = false;
+            setState(msg.payload, false);
+          }
         } else if (msg.type === "MEDIA_CONTROL") {
           applyLocalMediaControl(msg.action, msg.value);
         } else if (msg.type === "WEBRTC_WATCH" && msg.fromId !== deviceIdentity.id) {

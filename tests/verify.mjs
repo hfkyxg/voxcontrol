@@ -31,7 +31,7 @@ async function checkHttp() {
   })).json();
   assert.equal(clampRes.state.voiceGain, 2.5, "voiceGain must be clamped to 2.5");
 
-  const postRes = await (await fetch(`${HTTP_BASE}/api/state`, {
+  const postRes = await (await fetch(`${HTTP_BASE}/api/state?room=e2e_test`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ voiceGain: 1.5 })

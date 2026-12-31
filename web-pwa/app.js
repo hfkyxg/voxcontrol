@@ -318,8 +318,8 @@
     if (els.localVideo && isViewerMode) els.localVideo.muted = mode === "pc";
   }
 
-  const SVG_PAUSE = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>`;
-  const SVG_PLAY = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>`;
+  const SVG_PAUSE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>`;
+  const SVG_PLAY = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>`;
 
   function applyPauseState(paused) {
     const vid = els.localVideo;
@@ -549,8 +549,8 @@
     els.localVideo.disablePictureInPicture = false;
     const syncPlayLabel = () => {
       const paused = els.localVideo.paused;
-      if (els.playPauseBtn) els.playPauseBtn.textContent = paused ? "Continuar" : "Pausar";
-      if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.textContent = paused ? "▶" : "⏸";
+      if (els.playPauseBtn) els.playPauseBtn.innerHTML = paused ? `${SVG_PLAY}<span>Continuar</span>` : `${SVG_PAUSE}<span>Pausar</span>`;
+      if (els.fsPlayPauseBtn) els.fsPlayPauseBtn.innerHTML = paused ? SVG_PLAY : SVG_PAUSE;
     };
     els.localVideo.addEventListener("play", syncPlayLabel);
     els.localVideo.addEventListener("pause", syncPlayLabel);

@@ -245,12 +245,29 @@ function decodeWsFrames(buffer, onMessage) {
   return { remaining: buffer.subarray(offset), closed: false };
 }
 
+const VIRTUAL_IFACE_RE = /vEthernet|VirtualBox|VMware|Loopback|Tailscale|ZeroTier|WSL|Bluetooth|OpenVPN|WireGuard|TAP|TUN|Hyper-V|Docker/i;
+
+function isPrivateIpv4(ip) {
+  return /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+}
+
 function getLanIp() {
   const nets = os.networkInterfaces();
+  const candidates = [];
   for (const name of Object.keys(nets)) {
+    if (VIRTUAL_IFACE_RE.test(name)) continue;
     for (const net of nets[name] || []) {
-      if (net.family === "IPv4" && !net.internal) return net.address;
+      if (net.family !== "IPv4" || net.internal) continue;
+      if (net.address.startsWith("169.254.")) continue;
+      let score = isPrivateIpv4(net.address) ? 10 : 0;
+      if (/wi-?fi|wireless|wlan/i.test(name)) score += 2;
+      else if (/ethernet|local area/i.test(name)) score += 1;
+      candidates.push({ address: net.address, score });
     }
+  }
+  if (candidates.length) {
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0].address;
   }
   return "127.0.0.1";
 }
@@ -523,9 +540,18 @@ setInterval(() => {
 
 httpServer.listen(HTTP_PORT, "0.0.0.0", () => {
   const lanIp = getLanIp();
-  console.log(`VoxControl HTTP UI: http://localhost:${HTTP_PORT}  (LAN: http://${lanIp}:${HTTP_PORT})`);
-});
-
-wsServer.listen(WS_PORT, "0.0.0.0", () => {
+  console.log(`VoxControl HTTP UI: http://localhost:${HTTP_PORT}`);
+  console.log(`Celular (mesmo Wi-Fi): http://${lanIp}:${HTTP_PORT}`);
   console.log(`VoxControl WebSocket: ws://localhost:${WS_PORT}`);
 });
+
+wsServer.listen(WS_PORT, "0.0.0.0", () => {});
+
+let lastLanIp = getLanIp();
+setInterval(() => {
+  const currentIp = getLanIp();
+  if (currentIp !== lastLanIp) {
+    lastLanIp = currentIp;
+    console.log(`[IP alterado] Novo endereco para o celular: http://${currentIp}:${HTTP_PORT}`);
+  }
+}, 5000).unref();

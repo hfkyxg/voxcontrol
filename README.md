@@ -69,11 +69,12 @@ Controle cada camada do áudio enquanto assiste, sem duplicação de som e sem a
 
 ## 🚀 Comece em 30 Segundos
 
-1. **Inicie o servidor local**:
+1. **Inicie o servidor local** (duplo clique em `iniciar-servidor.bat`, ou manualmente):
    ```powershell
    cd receiver-node
    node server.js
    ```
+   O `.bat` libera a porta no Firewall (se executado como administrador), exibe o endereço `http://IP:8080` para digitar no celular e monitora mudanças de IP da rede em tempo real.
 2. **Abra no PC**: acesse `http://localhost:8080`, clique em **Capturar Streaming** (ou **Abrir Vídeo**) e marque compartilhar áudio da guia.
 3. **Conecte o Celular**: no mesmo Wi-Fi, escaneie o **QR Code** na aba **Dispositivos** ou acesse o link LAN exibido.
 

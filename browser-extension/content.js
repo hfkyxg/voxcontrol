@@ -153,6 +153,18 @@
     observer.observe(document.body, { childList: true, subtree: true });
   }
 
+  function findActiveVideo() {
+    const videos = Array.from(document.querySelectorAll("video"));
+    if (videos.length === 0) return null;
+    const playing = videos.find((v) => !v.paused && v.readyState > 0);
+    if (playing) return playing;
+    const ready = videos.filter((v) => v.readyState > 0);
+    if (ready.length > 0) {
+      return ready.sort((a, b) => (b.clientWidth * b.clientHeight) - (a.clientWidth * a.clientHeight))[0];
+    }
+    return videos[0];
+  }
+
   if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg && msg.type === "VOX_SET_PARAMS" && msg.payload) {
@@ -163,6 +175,36 @@
       } else if (msg && msg.type === "VOX_GET_STATUS") {
         hookMediaElements();
         sendResponse({ ok: true, hookedCount });
+      } else if (msg && msg.type === "MEDIA_CONTROL") {
+        const vid = findActiveVideo();
+        if (!vid) return;
+        if (msg.action === "togglePlay") {
+          if (vid.paused) vid.play().catch(() => {});
+          else vid.pause();
+        } else if (msg.action === "pause") {
+          vid.pause();
+        } else if (msg.action === "play") {
+          vid.play().catch(() => {});
+        } else if (msg.action === "seek") {
+          const next = vid.currentTime + (Number(msg.value) || 0);
+          vid.currentTime = Number.isFinite(vid.duration) ? Math.max(0, Math.min(vid.duration, next)) : Math.max(0, next);
+        } else if (msg.action === "seekTo") {
+          const target = Number(msg.value) || 0;
+          vid.currentTime = Number.isFinite(vid.duration) ? Math.max(0, Math.min(vid.duration, target)) : Math.max(0, target);
+        } else if (msg.action === "skipIntro") {
+          const skipBtn = Array.from(document.querySelectorAll("button, a, [role='button']")).find((el) =>
+            /pular abertura|skip intro|pular intro|skip recap|pular/i.test(el.textContent || "")
+          );
+          if (skipBtn) {
+            skipBtn.click();
+          } else {
+            const next = vid.currentTime + (Number(msg.value) || 85);
+            vid.currentTime = Number.isFinite(vid.duration) ? Math.min(vid.duration, next) : next;
+          }
+        }
+      } else if (msg && msg.type === "STATE_SYNC" && msg.payload) {
+        const vid = findActiveVideo();
+        if (vid && msg.payload.playbackRate) vid.playbackRate = msg.payload.playbackRate;
       }
     });
   }
@@ -174,74 +216,4 @@
       }
     });
   }
-
-  // WebSocket Bridge to VoxControl Server (enables remote Play/Pause, Seek, Speed & Direct Video Stream)
-  const extPeers = new Map();
-
-  function connectBridgeWs() {
-    try {
-      const ws = new WebSocket("ws://127.0.0.1:8080");
-      ws.addEventListener("message", async (event) => {
-        try {
-          const msg = JSON.parse(event.data);
-          const vid = Array.from(document.querySelectorAll("video")).find((v) => !v.paused && v.readyState > 0) || document.querySelector("video");
-          if (msg.type === "MEDIA_CONTROL" && vid) {
-            if (msg.action === "togglePlay") {
-              if (vid.paused) vid.play().catch(() => {});
-              else vid.pause();
-            } else if (msg.action === "pause") {
-              vid.pause();
-            } else if (msg.action === "play") {
-              vid.play().catch(() => {});
-            } else if (msg.action === "seek" && !Number.isNaN(vid.duration)) {
-              vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + (msg.value || 0)));
-            } else if (msg.action === "seekTo" && !Number.isNaN(vid.duration)) {
-              vid.currentTime = Math.max(0, Math.min(vid.duration, msg.value || 0));
-            } else if (msg.action === "skipIntro") {
-              const skipBtn = Array.from(document.querySelectorAll("button, a")).find((el) =>
-                /pular abertura|skip intro|pular intro/i.test(el.textContent || "")
-              );
-              if (skipBtn) skipBtn.click();
-              else if (!Number.isNaN(vid.duration)) vid.currentTime = Math.min(vid.duration, vid.currentTime + (msg.value || 85));
-            }
-          } else if (msg.type === "STATE_SYNC" && msg.payload) {
-            if (vid && msg.payload.playbackRate) vid.playbackRate = msg.payload.playbackRate;
-          } else if (msg.type === "WEBRTC_WATCH" && vid && (vid.captureStream || vid.mozCaptureStream)) {
-            const cap = vid.captureStream ? vid.captureStream() : vid.mozCaptureStream();
-            if (cap && cap.getVideoTracks().length > 0) {
-              if (extPeers.has(msg.fromId)) { try { extPeers.get(msg.fromId).close(); } catch (_) {} }
-              const pc = new RTCPeerConnection({ iceServers: [] });
-              extPeers.set(msg.fromId, pc);
-              cap.getTracks().forEach((t) => pc.addTrack(t, cap));
-              pc.onicecandidate = (e) => {
-                if (e.candidate) ws.send(JSON.stringify({ type: "WEBRTC_ICE", fromId: "ext-video", targetDeviceId: msg.fromId, candidate: e.candidate }));
-              };
-              const offer = await pc.createOffer();
-              offer.sdp = offer.sdp.replace(/(m=video .*\r\n)/, "$1b=AS:8000\r\n");
-              await pc.setLocalDescription(offer);
-              pc.getSenders().forEach((s) => {
-                if (s.track && s.track.kind === "video") {
-                  try {
-                    const p = s.getParameters();
-                    if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-                    p.degradationPreference = "maintain-resolution";
-                    p.encodings[0].maxBitrate = 8000000;
-                    p.encodings[0].scaleResolutionDownBy = 1.0;
-                    s.setParameters(p).catch(() => {});
-                  } catch (_) {}
-                }
-              });
-              ws.send(JSON.stringify({ type: "WEBRTC_OFFER", fromId: "ext-video", targetDeviceId: msg.fromId, sdp: pc.localDescription }));
-            }
-          } else if (msg.type === "WEBRTC_ANSWER" && extPeers.has(msg.fromId)) {
-            await extPeers.get(msg.fromId).setRemoteDescription(new RTCSessionDescription(msg.sdp));
-          } else if (msg.type === "WEBRTC_ICE" && extPeers.has(msg.fromId) && msg.candidate) {
-            try { await extPeers.get(msg.fromId).addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (_) {}
-          }
-        } catch (_) {}
-      });
-      ws.addEventListener("close", () => setTimeout(connectBridgeWs, 5000));
-    } catch (_) {}
-  }
-  connectBridgeWs();
 })();
